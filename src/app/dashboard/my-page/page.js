@@ -22,12 +22,16 @@ function squarePhoto(file) {
   return new Promise((resolve, reject) => {
     const url = URL.createObjectURL(file); const img = new Image();
     img.onload = () => {
-      const side = Math.min(img.naturalWidth, img.naturalHeight); const out = Math.min(720, side);
+      const side = Math.min(img.naturalWidth, img.naturalHeight); const out = Math.min(1200, side);
       const canvas = document.createElement('canvas'); canvas.width = out; canvas.height = out;
       // keep the top of tall pictures, where the face usually is
       const sx = (img.naturalWidth - side) / 2; const sy = Math.max(0, (img.naturalHeight - side) * 0.25);
       canvas.getContext('2d').drawImage(img, sx, sy, side, side, 0, 0, out, out);
-      URL.revokeObjectURL(url); resolve(canvas.toDataURL('image/jpeg', 0.86));
+      URL.revokeObjectURL(url);
+      // Keep it sharp, but small enough to send: step the quality down only if the file is too big.
+      let data = canvas.toDataURL('image/jpeg', 0.92);
+      for (const q of [0.88, 0.84, 0.78, 0.7]) { if (data.length <= 680000) break; data = canvas.toDataURL('image/jpeg', q); }
+      resolve({ data, side: out });
     };
     img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('bad image')); };
     img.src = url;
@@ -42,6 +46,7 @@ export default function MyPublicPage() {
   const [formError, setFormError] = useState('');
   const [saving, setSaving] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [photoSide, setPhotoSide] = useState(0);        // width of the chosen picture, to warn when it is too small to look sharp
   const fileRef = useRef(null);
 
   const apply = useCallback((r) => {
@@ -65,7 +70,7 @@ export default function MyPublicPage() {
     const file = e.target.files?.[0]; e.target.value = '';
     if (!file) return;
     if (!/^image\/(jpeg|png|webp)$/.test(file.type)) { setFormError('Choose a JPG or PNG picture.'); return; }
-    try { const photo = await squarePhoto(file); setForm(f => ({ ...f, photo })); setFormError(''); } catch { setFormError('That picture could not be opened. Try another one.'); }
+    try { const { data: photo } = await squarePhoto(file); setForm(f => ({ ...f, photo })); setFormError(''); } catch { setFormError('That picture could not be opened. Try another one.'); }
   };
 
   const submit = async (e) => {
@@ -89,6 +94,7 @@ export default function MyPublicPage() {
           <div>
             <h2>{status.title}</h2>
             <p>{page.status === 'pending' && page.changedSinceLive ? 'Your changes have been sent. Your current page stays up until they are approved.' : status.text}</p>
+            {page.status === 'returned' && page.hasLive && <p>Your current page stays up in the meantime.</p>}
             {page.status === 'returned' && page.note && <p className={s.note}><b>Note from your admin:</b> {page.note}</p>}
           </div>
           {page.link && (
@@ -107,12 +113,19 @@ export default function MyPublicPage() {
             <div className={s.block}>
               <h3>Your photo</h3>
               <div className={s.photoRow}>
-                <span className={s.photo}>{photoSrc ? <img src={photoSrc} alt="" /> : <em>No photo yet</em>}</span>
+                <span className={s.photo}>{photoSrc ? <img src={photoSrc} alt="" onLoad={(e) => setPhotoSide(Math.min(e.currentTarget.naturalWidth, e.currentTarget.naturalHeight))} /> : <em>No photo yet</em>}</span>
                 <div className={s.photoActions}>
                   <input ref={fileRef} type="file" accept="image/jpeg,image/png,image/webp" onChange={choosePhoto} hidden aria-label="Choose a photo" />
                   <button type="button" className="nxt-btn" onClick={() => fileRef.current?.click()}>{photoSrc ? 'Choose a different photo' : 'Upload a photo'}</button>
                   {account.profilePhoto && form.photo !== 'profile' && <button type="button" className="nxt-btn" onClick={() => setForm(f => ({ ...f, photo: 'profile' }))}>Use my profile photo</button>}
                   <p>A clear, friendly picture of your face works best. It is cropped to a square.</p>
+                  {photoSrc && photoSide > 0 && photoSide < 700 && (
+                    <p className={s.soft} role="status">
+                      {form.photo === 'profile'
+                        ? 'Your profile photo is saved small, for the little round picture in the back office. On your public page it will look blurry. Upload the original photo from your phone or computer instead.'
+                        : `This picture is small (${photoSide} pixels wide) and will look blurry on your page. Use the original photo if you have it: at least 800 pixels wide looks sharp.`}
+                    </p>
+                  )}
                 </div>
               </div>
             </div>

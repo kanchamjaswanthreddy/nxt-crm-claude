@@ -2,8 +2,9 @@
 // This file has no 'use server' on purpose: nothing in it can be called from the browser.
 //
 // agentPages/{agentId}       the words: what the agent last submitted, and `live`, the copy an admin approved
-// agentPagePhotos/{agentId}  the pictures (kept apart so lists stay small): { draft, live } as data URLs
-// Both are read and written only on the server. The public site sees `live` only, and only while status is 'live'.
+// agentPagePhotos/{agentId}       the picture the agent last sent: { draft } as a data URL (kept apart so lists stay small)
+// agentPagePhotos/{agentId}_live  the approved picture: { live }. Two records, because one record cannot hold two large pictures.
+// Both are read and written only on the server. The public site sees `live` only, and never while the page is switched off.
 
 import { incrementAgentMetrics } from '@/app/actions/metrics';
 import { validateEmail, validatePhone } from '@/lib/validation';
@@ -102,7 +103,8 @@ async function findLive(db, slug) {
   const snap = await db.collection('agentPages').where('slug', '==', s).limit(1).get();
   if (snap.empty) return null;
   const page = snap.docs[0].data();
-  if (page.status !== 'live' || !page.live) return null;
+  // The approved copy stays up while a change waits for approval or has been sent back; only "off" takes it down.
+  if (!page.live || page.status === 'off') return null;
   const agentSnap = await db.collection('agents').doc(snap.docs[0].id).get();
   if (!agentSnap.exists || agentSnap.data().status !== 'active') return null;
   return { id: snap.docs[0].id, page, agent: agentSnap.data() };
@@ -124,8 +126,8 @@ export async function getPublicAgentPage(db, slug) {
 
 export async function getPublicAgentPhoto(db, slug) {
   const hit = await findLive(db, slug); if (!hit || !hit.page.live.hasPhoto) return null;
-  const snap = await db.collection('agentPagePhotos').doc(hit.id).get();
-  const data = snap.exists ? snap.data().live : '';
+  const [liveSnap, oldSnap] = await db.getAll(db.collection('agentPagePhotos').doc(`${hit.id}_live`), db.collection('agentPagePhotos').doc(hit.id));
+  const data = (liveSnap.exists && liveSnap.data().live) || (oldSnap.exists && oldSnap.data().live) || '';   // older pages kept both in one record
   const m = /^data:(image\/(?:jpeg|png|webp));base64,(.+)$/.exec(data || ''); if (!m) return null;
   return { type: m[1], body: Buffer.from(m[2], 'base64') };
 }

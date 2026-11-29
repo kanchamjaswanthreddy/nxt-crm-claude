@@ -35,9 +35,9 @@ export async function fetchMyAgentPage() {
       success: true,
       account: { name: getDisplayName(agent) || caller.fullName, title: publicTitle(agent), email: agent.email || caller.email, profilePhoto },
       page: page ? {
-        status: page.status, note: page.note || '', slug: page.slug, link: page.status === 'live' ? pageLink(page.slug) : '',
+        status: page.status, note: page.note || '', slug: page.slug, link: page.live && page.status !== 'off' ? pageLink(page.slug) : '',
         bio: page.bio, email: page.email, phone: page.phone || '', city: page.city || '', photo: (photoSnap.exists && photoSnap.data().draft) || '',
-        submittedAt: iso(page.submittedAt), publishedAt: iso(page.publishedAt), changedSinceLive: !!page.live && page.status === 'pending',
+        submittedAt: iso(page.submittedAt), publishedAt: iso(page.publishedAt), changedSinceLive: !!page.live && page.status === 'pending', hasLive: !!page.live,
       } : null,
       limits: { bioMin: BIO_MIN, bioMax: BIO_MAX },
     };
@@ -122,7 +122,8 @@ export async function reviewAgentPage(agentId, decision, note) {
       const draft = (photo.exists && photo.data().draft) || '';
       if (!validPhoto(draft)) return { success: false, error: 'This page has no usable photo. Send it back and ask for a new one.' };
       const first = !page.live;
-      await photoRef.set({ live: draft }, { merge: true });
+      await db.collection('agentPagePhotos').doc(`${ref.id}_live`).set({ agencyId: caller.agencyId, live: draft });
+      if (photo.data().live) await photoRef.update({ live: admin.firestore.FieldValue.delete() });   // older pages kept both in one record
       await ref.update({
         status: 'live', note: '', reviewedBy: caller.uid, reviewedAt: now, publishedAt: now, updatedAt: now,
         live: { name: page.name, title: page.title, city: page.city || '', bio: page.bio, email: page.email, phone: page.phone || '', hasPhoto: true, version: Date.now().toString(36) },
