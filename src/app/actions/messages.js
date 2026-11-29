@@ -7,7 +7,8 @@ import { isRateLimited } from '@/lib/validation';
 
 // Messaging between people in the agency. No calls, just messages and files.
 //
-// conversations/{id}            type: 'direct' | 'group' | 'agency' | 'team'
+// conversations/{id}            type: 'direct' | 'group' | 'agency' | 'team' | 'system'
+//   system        : notices from "NXT Back Office" to one person (written by the server, read-only for them)
 //   direct, group : memberIds lists who is in it
 //   agency        : everyone in the agency ("Everyone")
 //   team          : a team head and everyone under them
@@ -62,7 +63,7 @@ async function loadConv(c, id) {
 async function unreadNumber(ref, v, uid) {
   const lastRead = (v.lastRead || {})[uid] || '';
   if (!v.lastAt || v.lastById === uid || v.lastAt <= lastRead) return 0;
-  if (v.type === 'direct' || v.type === 'group') return Math.max(1, Number((v.unreadBy || {})[uid]) || 0);
+  if (v.type === 'direct' || v.type === 'group' || v.type === 'system') return Math.max(1, Number((v.unreadBy || {})[uid]) || 0);
   try {
     const since = lastRead ? new Date(lastRead) : new Date(0);
     const c = await ref.collection('messages').where('createdAt', '>', since).count().get();
@@ -226,6 +227,7 @@ export async function sendMessage(id, input) {
   try {
     const { ref, conv } = await loadConv(c, id);
     if (!conv) return { success: false, error: 'Conversation not found.' };
+    if (conv.type === 'system') return { success: false, error: 'This chat is for notices only. You cannot reply here.' };
     const body = text(input?.text, MAX_TEXT);
 
     let file = null;

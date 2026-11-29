@@ -1,0 +1,177 @@
+'use client';
+
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import PageHeader from '@/components/ui/PageHeader';
+import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
+import { useToast } from '@/components/ui/Toast';
+import { fetchMyAgentPage, submitAgentPage } from '@/app/actions/agentPage';
+import s from './myPage.module.css';
+
+// The agent's own public page: photo, bio and contact details. Sending the form closes the
+// "Set up your public page" task; the page goes live once an admin approves it.
+
+const STATUS = {
+  pending: { tone: 'wait', title: 'Waiting for approval', text: 'Your page has been sent. You will get the link in your Messages as soon as it is approved.' },
+  returned: { tone: 'fix', title: 'Sent back for a change', text: 'Make the change below and send it again.' },
+  live: { tone: 'ok', title: 'Your page is live', text: 'Share the link with clients and with people you would like on your team.' },
+  off: { tone: 'fix', title: 'Your page is switched off', text: 'An admin has switched your page off. Speak to your admin if you think this is a mistake.' },
+};
+
+/** Shrinks a chosen picture to a square JPEG so it loads fast on a phone. */
+function squarePhoto(file) {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file); const img = new Image();
+    img.onload = () => {
+      const side = Math.min(img.naturalWidth, img.naturalHeight); const out = Math.min(720, side);
+      const canvas = document.createElement('canvas'); canvas.width = out; canvas.height = out;
+      // keep the top of tall pictures, where the face usually is
+      const sx = (img.naturalWidth - side) / 2; const sy = Math.max(0, (img.naturalHeight - side) * 0.25);
+      canvas.getContext('2d').drawImage(img, sx, sy, side, side, 0, 0, out, out);
+      URL.revokeObjectURL(url); resolve(canvas.toDataURL('image/jpeg', 0.86));
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('bad image')); };
+    img.src = url;
+  });
+}
+
+export default function MyPublicPage() {
+  const toast = useToast();
+  const [data, setData] = useState(null);
+  const [error, setError] = useState('');
+  const [form, setForm] = useState({ bio: '', email: '', phone: '', city: '', photo: '' });
+  const [formError, setFormError] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const fileRef = useRef(null);
+
+  const apply = useCallback((r) => {
+    if (!r.success) { setError(r.error || 'Could not load your page.'); return; }
+    setData(r);
+    setForm({ bio: r.page?.bio || '', email: r.page?.email || r.account.email || '', phone: r.page?.phone || '', city: r.page?.city || '', photo: r.page?.photo || (r.account.profilePhoto ? 'profile' : '') });
+  }, []);
+  const load = useCallback(() => fetchMyAgentPage().catch(() => ({ success: false })).then(apply), [apply]);
+  useEffect(() => { let live = true; fetchMyAgentPage().catch(() => ({ success: false })).then(r => { if (live) apply(r); }); return () => { live = false; }; }, [apply]);
+
+  if (error) return <div><PageHeader title="My Public Page" /><p className={s.error} role="alert">{error}</p></div>;
+  if (!data) return <LoadingSpinner label="Loading your page" />;
+
+  const { account, page, limits } = data;
+  const photoSrc = form.photo === 'profile' ? account.profilePhoto : form.photo;
+  const status = page ? STATUS[page.status] : null;
+  const locked = page?.status === 'off';
+  const bioLeft = limits.bioMax - form.bio.length;
+
+  const choosePhoto = async (e) => {
+    const file = e.target.files?.[0]; e.target.value = '';
+    if (!file) return;
+    if (!/^image\/(jpeg|png|webp)$/.test(file.type)) { setFormError('Choose a JPG or PNG picture.'); return; }
+    try { const photo = await squarePhoto(file); setForm(f => ({ ...f, photo })); setFormError(''); } catch { setFormError('That picture could not be opened. Try another one.'); }
+  };
+
+  const submit = async (e) => {
+    e.preventDefault(); if (saving) return;
+    if (!photoSrc) { setFormError('Add a photo of yourself for the page.'); return; }
+    if (form.bio.trim().length < limits.bioMin) { setFormError(`Write a little more about yourself: at least ${limits.bioMin} characters.`); return; }
+    setSaving(true); setFormError('');
+    const r = await submitAgentPage(form).catch(() => ({ success: false, error: 'Could not reach the server. Check your connection and try again.' }));
+    setSaving(false);
+    if (!r.success) { setFormError(r.error || 'Could not send your page.'); return; }
+    toast.success('Sent for approval'); load(); window.scrollTo?.(0, 0); document.getElementById('main-content')?.scrollTo?.({ top: 0, behavior: 'smooth' });
+  };
+  const copy = async () => { try { await navigator.clipboard.writeText(page.link); setCopied(true); setTimeout(() => setCopied(false), 2000); } catch { toast.error('Could not copy. Select the link and copy it.'); } };
+
+  return (
+    <div>
+      <PageHeader title="My Public Page" subtitle="Your own page on nxtfinancialgroup.com, with your photo, your story and how to reach you." />
+
+      {status && (
+        <section className={s.status} data-tone={status.tone} role="status">
+          <div>
+            <h2>{status.title}</h2>
+            <p>{page.status === 'pending' && page.changedSinceLive ? 'Your changes have been sent. Your current page stays up until they are approved.' : status.text}</p>
+            {page.status === 'returned' && page.note && <p className={s.note}><b>Note from your admin:</b> {page.note}</p>}
+          </div>
+          {page.link && (
+            <div className={s.linkRow}>
+              <code>{page.link}</code>
+              <button type="button" className="nxt-btn nxt-btn-primary" onClick={copy}>{copied ? 'Copied' : 'Copy link'}</button>
+              <a className="nxt-btn" href={page.link} target="_blank" rel="noopener noreferrer">Open page</a>
+            </div>
+          )}
+        </section>
+      )}
+
+      <div className={s.layout}>
+        <form className={s.form} onSubmit={submit} noValidate>
+          <fieldset disabled={locked || saving} className={s.fields}>
+            <div className={s.block}>
+              <h3>Your photo</h3>
+              <div className={s.photoRow}>
+                <span className={s.photo}>{photoSrc ? <img src={photoSrc} alt="" /> : <em>No photo yet</em>}</span>
+                <div className={s.photoActions}>
+                  <input ref={fileRef} type="file" accept="image/jpeg,image/png,image/webp" onChange={choosePhoto} hidden aria-label="Choose a photo" />
+                  <button type="button" className="nxt-btn" onClick={() => fileRef.current?.click()}>{photoSrc ? 'Choose a different photo' : 'Upload a photo'}</button>
+                  {account.profilePhoto && form.photo !== 'profile' && <button type="button" className="nxt-btn" onClick={() => setForm(f => ({ ...f, photo: 'profile' }))}>Use my profile photo</button>}
+                  <p>A clear, friendly picture of your face works best. It is cropped to a square.</p>
+                </div>
+              </div>
+            </div>
+
+            <div className={s.block}>
+              <h3>Your name and title</h3>
+              <p className={s.fixed}><b>{account.name}</b><span>{account.title}</span></p>
+              <p className={s.hint}>These come from your account, so they always match.</p>
+            </div>
+
+            <label className={s.block}>
+              <h3>Your bio</h3>
+              <textarea rows={6} maxLength={limits.bioMax} value={form.bio} onChange={(e) => setForm({ ...form, bio: e.target.value })}
+                placeholder="Who you are, who you help, and why you do this work. Write it the way you would say it to a new client." />
+              <span className={s.count} data-low={bioLeft < 60 || undefined}>{form.bio.length < limits.bioMin ? `At least ${limits.bioMin} characters. ${limits.bioMin - form.bio.length} to go.` : `${bioLeft} characters left`}</span>
+            </label>
+
+            <label className={s.block}>
+              <h3>Email</h3>
+              <input type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} placeholder="you@example.com" autoComplete="email" />
+              <span className={s.hint}>Shown on your page so people can write to you.</span>
+            </label>
+
+            <label className={s.block}>
+              <h3>Phone number <em>optional</em></h3>
+              <input type="tel" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} placeholder="(555) 123-4567" autoComplete="tel" />
+              <span className={s.warn}>Anyone on the internet can see this page. Add your number only if you are happy for it to be public. Leave it empty and no number is shown.</span>
+            </label>
+
+            <label className={s.block}>
+              <h3>City and state <em>optional</em></h3>
+              <input type="text" maxLength={60} value={form.city} onChange={(e) => setForm({ ...form, city: e.target.value })} placeholder="Malden, Massachusetts" />
+            </label>
+          </fieldset>
+
+          {formError && <p className={s.error} role="alert">{formError}</p>}
+          {!locked && (
+            <div className={s.send}>
+              <button type="submit" className="nxt-cta" disabled={saving}>{saving ? 'Sending…' : page ? 'Send changes for approval' : 'Send for approval'}</button>
+              <span>An admin checks every page before it goes public. Sending this also closes your “Set up your public page” task.</span>
+            </div>
+          )}
+        </form>
+
+        <aside className={s.preview} aria-label="Preview">
+          <p className={s.previewLabel}>How your card will look</p>
+          <div className={s.card}>
+            <span className={s.cardPhoto}>{photoSrc ? <img src={photoSrc} alt="" /> : null}</span>
+            <h4>{account.name}</h4>
+            <p className={s.cardTitle}>{account.title}{form.city ? `, ${form.city}` : ''}</p>
+            <p className={s.cardBio}>{form.bio || 'Your bio will show here as you type.'}</p>
+            <ul>
+              <li>{form.email || 'your email'}</li>
+              {form.phone && <li>{form.phone}</li>}
+            </ul>
+          </div>
+          <p className={s.previewHint}>The rest of the page is the same for every advisor: what NXT does for families, a form to ask you for a consultation, and a button to join your team.</p>
+        </aside>
+      </div>
+    </div>
+  );
+}

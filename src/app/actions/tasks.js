@@ -228,6 +228,11 @@ export async function updateTaskStatus(taskId, status) {
         throw new Error("Not authorized to update this task");
       }
 
+      // The public-page task closes by itself when the agent sends the form; it is not ticked by hand.
+      if (currentTask.sourceTemplateId === 'agent-public-page' && status === 'completed' && !isAdmin) {
+        throw new Error('This task closes by itself when you send your public page. Open "My Public Page" to finish it.');
+      }
+
       if (currentTask.status !== status) {
         transaction.update(taskRef, {
           status,

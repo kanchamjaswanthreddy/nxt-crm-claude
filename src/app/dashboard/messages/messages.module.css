@@ -116,3 +116,6 @@
   .compRow { flex-wrap: wrap; }
   .box { order: -1; flex-basis: 100%; }
 }
+
+.readOnly { margin: 0; width: 100%; padding: 10px 0; text-align: center; font-size: 14.5px; color: #5F5C56; }
+.text a { color: inherit; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; overflow-wrap: anywhere; }

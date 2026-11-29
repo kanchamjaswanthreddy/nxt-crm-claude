@@ -1,0 +1,37 @@
+.intro { margin-bottom: 18px; padding: 16px 20px; border-radius: 18px; background: #FBF1DC; font-size: 16px; line-height: 1.5; color: #0C1022; }
+.intro p { margin: 0; }
+.intro details { margin-top: 8px; font-size: 15px; }
+.intro summary { cursor: pointer; font-weight: 600; color: #8A5A0B; }
+.intro details p { margin-top: 6px; color: #5F5C56; }
+.tabs { margin-bottom: 16px; overflow-x: auto; }
+.empty { padding: 44px 20px; border-radius: 22px; background: #fff; text-align: center; font-size: 16px; color: #5F5C56; box-shadow: var(--shadow-card); }
+.empty p { margin: 0; }
+.error { padding: 12px 14px; border-radius: 12px; background: #FEF3F2; font-size: 15px; color: #912018; }
+.list { list-style: none; margin: 0; padding: 0; display: grid; gap: 16px; }
+.item { display: grid; grid-template-columns: 148px minmax(0, 1fr); gap: 22px; padding: 22px 24px; border-radius: 22px; background: #fff; box-shadow: var(--shadow-card); }
+.photo { display: grid; place-items: center; width: 148px; height: 148px; border-radius: 24px; overflow: hidden; background: #F1EFEA; }
+.photo img { width: 100%; height: 100%; object-fit: cover; }
+.photo em { font-style: normal; font-size: 13px; color: #5F5C56; text-align: center; padding: 10px; }
+.body { display: grid; gap: 8px; min-width: 0; }
+.body header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.body h3 { margin: 0; font-size: 21px; font-weight: 600; letter-spacing: -0.02em; color: var(--brand-navy); }
+.pill { padding: 4px 12px; border-radius: 999px; background: #F1EFEA; font-size: 13px; font-weight: 650; color: #5F5C56; }
+.item[data-status="pending"] .pill { background: #FBF1DC; color: #8A5A0B; }
+.item[data-status="live"] .pill { background: #ECFDF3; color: #166534; }
+.item[data-status="returned"] .pill, .item[data-status="off"] .pill { background: #FEE4E2; color: #B42318; }
+.meta { margin: 0; font-size: 14.5px; color: #5F5C56; }
+.bio { margin: 4px 0; padding: 14px 16px; border-radius: 14px; background: #FBFAF7; border: 1px solid var(--border-color); font-size: 15.5px; line-height: 1.55; color: #0C1022; white-space: pre-wrap; overflow-wrap: anywhere; }
+.contact { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 8px 18px; margin: 0; }
+.contact dt { font-size: 13px; color: #5F5C56; }
+.contact dd { margin: 0; font-size: 15px; font-weight: 500; color: #0C1022; overflow-wrap: anywhere; }
+.contact a { color: #8A5A0B; text-decoration: underline; text-underline-offset: 3px; }
+.note { margin: 0; padding: 10px 14px; border-radius: 12px; background: #FEF3F2; font-size: 14.5px; color: #912018; }
+.note[data-soft] { background: #FBF1DC; color: #0C1022; }
+.actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
+.foot { display: flex; justify-content: flex-end; gap: 8px; width: 100%; }
+.noteField { display: grid; gap: 8px; }
+.noteField span { font-size: 15px; font-weight: 600; color: var(--brand-navy); }
+.noteField textarea { width: 100%; padding: 12px 14px; border: 1.5px solid var(--border-color); border-radius: 14px; background: #FBFAF7; font: inherit; font-size: 16px; resize: vertical; }
+.noteField textarea:focus-visible { outline: none; border-color: #E3A94A; box-shadow: 0 0 0 4px rgba(227, 169, 74, .22); }
+.noteField small { font-size: 14px; color: #5F5C56; }
+@media (max-width: 640px) { .item { grid-template-columns: minmax(0, 1fr); padding: 18px; } .photo { width: 112px; height: 112px; } }

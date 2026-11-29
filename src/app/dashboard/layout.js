@@ -15,6 +15,7 @@ import { ToastProvider, useToast } from '@/components/ui/Toast';
 // fetchMyGroups moved to API route to avoid server-action POST on every page load
 import { getMenuLinksForGroups } from '@/lib/groups';
 import { unreadMessageCount } from '@/app/actions/messages';
+import { ensureAgentPageTask } from '@/app/actions/agentPage';
 import s from './layout.module.css';
 import CardRequiredGate from '@/components/CardRequiredGate';
 import UiEnhancer from '@/components/UiEnhancer';
@@ -43,6 +44,7 @@ const Icon = ({ d, size = 20 }) => (
 );
 
 const ICONS = {
+  globe: <Icon d="M12 22a10 10 0 100-20 10 10 0 000 20z M2 12h20 M12 2a15.3 15.3 0 014 10 15.3 15.3 0 01-4 10 15.3 15.3 0 01-4-10 15.3 15.3 0 014-10z" />,
   home: <Icon d="M3 9l9-7 9 7v11a2 2 0 01-2 2H5a2 2 0 01-2-2z M9 22V12h6v10" />,
   rocket: <Icon d="M4.5 16.5c-1.5 1.26-2 5-2 5s3.74-.5 5-2c.71-.84.7-2.13-.09-2.91a2.18 2.18 0 00-2.91-.09z M12 15l-3-3a22 22 0 012-3.95A12.88 12.88 0 0122 2c0 2.72-.78 7.5-6 11a22.35 22.35 0 01-4 2z M9 12H4s.55-3.03 2-4c1.62-1.08 5 0 5 0 M12 15v5s3.03-.55 4-2c1.08-1.62 0-5 0-5" />,
   briefcase: <Icon d="M20 7H4a2 2 0 00-2 2v10a2 2 0 002 2h16a2 2 0 002-2V9a2 2 0 00-2-2z M16 21V5a2 2 0 00-2-2h-4a2 2 0 00-2 2v16" />,
@@ -135,6 +137,13 @@ function DashboardLayoutInner({ children }) {
   // while the person is on another screen. Checked every 30 seconds; the Messages screen reports its own count.
   const [unreadChats, setUnreadChats] = useState(0);
   const lastAlert = useRef(null);
+  // Once public pages are switched on for the agency, anyone who still needs the task gets it (checked once per visit).
+  useEffect(() => {
+    if (!userProfile?.uid || userProfile.status !== 'active') return;
+    try { if (sessionStorage.getItem('nxt_page_task') === userProfile.uid) return; sessionStorage.setItem('nxt_page_task', userProfile.uid); } catch { /* private mode: just check */ }
+    ensureAgentPageTask().catch(() => {});
+  }, [userProfile?.uid, userProfile?.status]);
+
   const pathRef = useRef(pathname);
   useEffect(() => { pathRef.current = pathname; }, [pathname]);
   useEffect(() => {
@@ -349,6 +358,7 @@ function DashboardLayoutInner({ children }) {
             {navLink('/dashboard/reports', ICONS.activity, 'Reports')}
             {navLink('/dashboard/scoreboard', ICONS.trophy, 'Scoreboard')}
             {navLink('/dashboard/recruitment', ICONS.userPlus, 'Recruitment')}
+            {navLink('/dashboard/my-page', ICONS.globe, 'My Public Page')}
           </div>
 
           {/* Learn & Tools */}
@@ -385,6 +395,7 @@ function DashboardLayoutInner({ children }) {
                   {subLink('/dashboard/admin/groups', 'Groups')}
                   {subLink('/dashboard/admin/workboard', 'Work Board')}
                   {subLink('/dashboard/admin/announcements', 'Announcements')}
+                  {subLink('/dashboard/admin/agent-pages', 'Agent Public Pages')}
                 </>
               )}
 

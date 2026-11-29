@@ -32,6 +32,8 @@ function listTime(isoStr) {
   const d = new Date(isoStr);
   return sameDay(d, new Date()) ? timeOf(isoStr) : d.toLocaleDateString([], { month: 'short', day: 'numeric' });
 }
+// Web addresses in a notice from the back office become links (only https, and only in those notices).
+const linked = (body) => String(body).split(/(https:\/\/[^\s]+)/g).map((part, i) => (/^https:\/\//.test(part) ? <a key={i} href={part} target="_blank" rel="noopener noreferrer">{part}</a> : part));
 const sizeText = (n) => (n > 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
 
 /** A picture shared in a chat, shown in place. The link is fetched only when the message is on screen. */
@@ -264,7 +266,7 @@ export default function MessagesPage() {
   const shownConvs = (convs || []).filter(c => !filter.trim() || titleOf(c).toLowerCase().includes(filter.trim().toLowerCase()));
   const others = people.filter(p => p.id !== me);
   const memberNames = active && (active.type === 'group' || active.type === 'direct') ? active.memberIds.map(id => (id === me ? 'You' : nameById[id] || 'Team member')) : [];
-  const subtitle = !active ? '' : active.type === 'agency' ? 'Everyone in the agency' : active.type === 'team' ? 'The team head and everyone on the team' : active.type === 'group' ? `${active.memberIds.length} people` : 'Direct message';
+  const subtitle = !active ? '' : active.type === 'agency' ? 'Everyone in the agency' : active.type === 'team' ? 'The team head and everyone on the team' : active.type === 'group' ? `${active.memberIds.length} people` : active.type === 'system' ? 'Notices from the back office. You cannot reply here.' : 'Direct message';
   const lastMine = [...messages].reverse().find(m => m.mine);
 
   return (
@@ -349,7 +351,7 @@ export default function MessagesPage() {
                         {showName && <span className={s.author}>{m.authorName}</span>}
                         <div className={s.bubble}>
                           {m.replyTo && <div className={s.quote}><strong>{m.replyTo.authorName}</strong><span>{m.replyTo.text}</span></div>}
-                          {m.text && <p className={s.text}>{m.text}</p>}
+                          {m.text && <p className={s.text}>{m.authorId === 'system' ? linked(m.text) : m.text}</p>}
                           {m.file && /^image\//.test(m.file.type || '') && <ChatImage load={() => getChatFileUrl(activeId, m.id)} name={m.file.name} onOpen={() => openFile(m)} />}
                           {m.file && (
                             <button type="button" className={s.file} onClick={() => openFile(m)}>
@@ -388,7 +390,7 @@ export default function MessagesPage() {
               })}
             </div>
 
-            <footer className={s.composer}>
+            {active.type === 'system' ? <footer className={s.composer}><p className={s.readOnly}>This chat is for notices only.</p></footer> : <footer className={s.composer}>
               {(replyTo || editing) && (
                 <div className={s.context}>
                   <span>{editing ? 'Editing your message' : <>Replying to <strong>{replyTo.authorName}</strong>: {(replyTo.text || replyTo.file?.name || '').slice(0, 80)}</>}</span>
@@ -404,7 +406,7 @@ export default function MessagesPage() {
                   onChange={e => setDraft(e.target.value)} onPaste={e => { const f = [...(e.clipboardData?.files || [])][0]; if (f) { e.preventDefault(); attach(f); } }} onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } }} />
                 <button type="button" className="nxt-btn nxt-btn-primary nxt-btn-sm" onClick={() => send()} disabled={sending || !draft.trim()}>{editing ? 'Save' : 'Send'}</button>
               </div>
-            </footer>
+            </footer>}
           </>
         )}
       </section>

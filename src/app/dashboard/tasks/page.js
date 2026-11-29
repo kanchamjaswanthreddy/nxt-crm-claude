@@ -450,6 +450,13 @@ export default function TasksPage() {
                       </div>
                     )}
 
+                    {/* A task that is done by filling in a form elsewhere */}
+                    {task.actionHref && task.status !== 'completed' && (
+                      <Link className="nxt-btn nxt-btn-sm nxt-btn-primary" href={task.actionHref}>
+                        {task.actionLabel || 'Open'}
+                      </Link>
+                    )}
+
                     {/* Linked lead/deal */}
                     {task.relatedDealId && (
                       <Link className="nxt-btn nxt-btn-sm" href={`/dashboard/deals/${task.relatedDealId}`}>
