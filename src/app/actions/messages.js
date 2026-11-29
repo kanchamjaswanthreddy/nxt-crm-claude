@@ -57,6 +57,19 @@ async function loadConv(c, id) {
   return { ref, conv: snap.data() };
 }
 
+/** How many messages in a conversation the person has not read yet.
+ *  Direct and group chats keep a running count per member; the standing channels are counted on demand. */
+async function unreadNumber(ref, v, uid) {
+  const lastRead = (v.lastRead || {})[uid] || '';
+  if (!v.lastAt || v.lastById === uid || v.lastAt <= lastRead) return 0;
+  if (v.type === 'direct' || v.type === 'group') return Math.max(1, Number((v.unreadBy || {})[uid]) || 0);
+  try {
+    const since = lastRead ? new Date(lastRead) : new Date(0);
+    const c = await ref.collection('messages').where('createdAt', '>', since).count().get();
+    return Math.max(1, c.data().count);
+  } catch { return 1; }
+}
+
 const shapeMsg = (id, m, uid) => ({
   id, authorId: m.authorId, authorName: m.authorName || '', text: m.text || '', at: iso(m.createdAt), editedAt: m.editedAt || null,
   replyTo: m.replyTo || null, file: m.file ? { name: m.file.name, size: m.file.size, type: m.file.type } : null, card: m.card || null,
@@ -88,18 +101,20 @@ export async function listConversations() {
     ]);
     const all = [...mineSnap.docs, ...chanSnaps.filter(s => s.exists)];
     const seen = new Set(); const list = [];
+    const counts = {};
+    await Promise.all(all.map(async d => { if (!(d.id in counts)) { counts[d.id] = 0; counts[d.id] = isMember(d.data(), caller, path) ? await unreadNumber(d.ref, d.data(), caller.uid) : 0; } }));
     all.forEach(d => {
       const v = d.data(); if (seen.has(d.id) || !isMember(v, caller, path)) return; seen.add(d.id);
       const lastRead = (v.lastRead || {})[caller.uid] || '';
       list.push({
         id: d.id, type: v.type, name: v.name || '', memberIds: v.memberIds || [], leaderId: v.leaderId || null,
         lastAt: v.lastAt || null, lastText: v.lastText || '', lastBy: v.lastBy || '',
-        unread: !!v.lastAt && v.lastAt > lastRead && v.lastById !== caller.uid, lastReadAt: lastRead,
+        unread: counts[d.id] > 0, unreadCount: counts[d.id], lastReadAt: lastRead,
       });
     });
     list.sort((a, b) => (b.lastAt || '').localeCompare(a.lastAt || '') || a.name.localeCompare(b.name));
     const cs = await db.collection('chatCompliance').doc(caller.agencyId).get(); const comp = cs.exists ? cs.data() : {};
-    return { success: true, me: caller.uid, conversations: list, unread: list.filter(x => x.unread).length, retentionYears: comp.retentionYears || 7, canReview: caller.isOwner || (comp.reviewerIds || []).includes(caller.uid) };
+    return { success: true, me: caller.uid, conversations: list, unread: list.reduce((n, x) => n + x.unreadCount, 0), retentionYears: comp.retentionYears || 7, canReview: caller.isOwner || (comp.reviewerIds || []).includes(caller.uid) };
   } catch (error) { return { success: false, error: error.message }; }
 }
 
@@ -117,12 +132,13 @@ export async function unreadMessageCount() {
       ...above.map(id => db.collection('conversations').doc(`team_${id}`).get()),
     ]);
     const seen = new Set(); let unread = 0; let latest = null;
-    [...mine.docs, ...chans.filter(d => d.exists)].forEach(d => {
-      const v = d.data(); if (seen.has(d.id) || !isMember(v, caller, path)) return; seen.add(d.id);
-      if (!v.lastAt || v.lastById === caller.uid || v.lastAt <= ((v.lastRead || {})[caller.uid] || '')) return;
-      unread += 1;
+    for (const d of [...mine.docs, ...chans.filter(x => x.exists)]) {
+      const v = d.data(); if (seen.has(d.id) || !isMember(v, caller, path)) continue; seen.add(d.id);
+      const n = await unreadNumber(d.ref, v, caller.uid);
+      if (!n) continue;
+      unread += n;
       if (!latest || v.lastAt > latest.at) latest = { id: d.id, at: v.lastAt, by: v.lastBy || 'Someone', in: v.type === 'direct' ? '' : (v.name || '') };
-    });
+    }
     return { success: true, unread, latest };
   } catch (error) { return { success: false, error: error.message }; }
 }
@@ -194,7 +210,7 @@ export async function fetchMessages(id, after) {
     if (since && !Number.isNaN(since.getTime())) q = q.where('createdAt', '>', since);
     const snap = await q.limit(since ? 200 : PAGE).get();
     const messages = snap.docs.map(d => shapeMsg(d.id, d.data(), c.caller.uid)).reverse();
-    if (conv.lastAt && ((conv.lastRead || {})[c.caller.uid] || '') < conv.lastAt) await ref.update({ [`lastRead.${c.caller.uid}`]: new Date().toISOString() });
+    if (conv.lastAt && ((conv.lastRead || {})[c.caller.uid] || '') < conv.lastAt) await ref.update({ [`lastRead.${c.caller.uid}`]: new Date().toISOString(), [`unreadBy.${c.caller.uid}`]: 0 });
     // "Seen" for one-to-one chats: when the other person last opened it.
     const otherId = conv.type === 'direct' ? (conv.memberIds || []).find(x => x !== c.caller.uid) : null;
     return { success: true, messages, seenAt: otherId ? ((conv.lastRead || {})[otherId] || null) : null, changedAt: conv.changedAt || null };
@@ -243,7 +259,8 @@ export async function sendMessage(id, input) {
     const authorName = caller.fullName || caller.email;
     const msgRef = await ref.collection('messages').add({ authorId: caller.uid, authorName, text: body, file, card, replyTo, reactions: {}, createdAt: admin.firestore.Timestamp.fromDate(now) });
     const preview = body || (file ? `Sent a file: ${file.name}` : `Shared a ${card.type}: ${card.name}`);
-    await ref.update({ lastAt: now.toISOString(), lastText: preview.slice(0, 120), lastBy: authorName, lastById: caller.uid, [`lastRead.${caller.uid}`]: now.toISOString() });
+    const bump = (conv.type === 'direct' || conv.type === 'group') ? Object.fromEntries((conv.memberIds || []).filter(x => x !== caller.uid).map(x => [`unreadBy.${x}`, admin.firestore.FieldValue.increment(1)])) : {};
+    await ref.update({ lastAt: now.toISOString(), lastText: preview.slice(0, 120), lastBy: authorName, lastById: caller.uid, [`lastRead.${caller.uid}`]: now.toISOString(), [`unreadBy.${caller.uid}`]: 0, ...bump });
 
     // @mentions put a notice on that person's bell. Only people who are in this conversation.
     if (body.includes('@')) {

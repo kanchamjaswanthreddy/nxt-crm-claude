@@ -3,6 +3,7 @@
 import { getAdminApp } from '@/lib/firebase/adminApp';
 import { requireUser } from '@/lib/serverAuth';
 import { validateLengths, validateEmail, validatePhone, FIELD_LIMITS } from '@/lib/validation';
+import { autoStage, sortStages } from '@/lib/pipelineRules';
 
 function cleanDoc(data) {
   const clean = {};
@@ -314,6 +315,80 @@ export async function addTrackerActivity(contactId, activity) {
   }
 }
 
+const ACTIVITY_KINDS = ['called', 'texted', 'whatsapp', 'emailed', 'met_in_person', 'zoom', 'sent_presentation', 'sent_documents', 'received_documents', 'voicemail', 'meeting_booked', 'note'];
+const CONTACTED = ['called', 'texted', 'emailed', 'met_in_person', 'zoom', 'whatsapp'];
+
+/**
+ * Log something that happened with a contact and move the contact to the right stage in the same step,
+ * so nobody has to drag cards.
+ *
+ *   input.type        what happened (one of ACTIVITY_KINDS); leave empty to only change the stage
+ *   input.note        optional note
+ *   input.followUpAt  optional date/time of the next follow-up or booked meeting
+ *   input.moveTo      'auto' (default): apply the rules in pipelineRules.js
+ *                     'stay': log only
+ *                     a stage name: move there
+ *
+ * Every stage change is written to the activity log, marked automatic or by hand.
+ */
+export async function logTrackerProgress(contactId, input) {
+  let caller;
+  try { caller = await requireUser(); } catch { return { success: false, error: 'Unauthorized' }; }
+  if (!contactId) return { success: false, error: 'No contact ID' };
+
+  const type = input?.type ? String(input.type) : '';
+  if (type && !ACTIVITY_KINDS.includes(type)) return { success: false, error: 'Unknown activity.' };
+  const note = String(input?.note || '').trim();
+  const noteErr = validateLengths([[note, 'Note', FIELD_LIMITS.note]]);
+  if (noteErr) return { success: false, error: noteErr };
+  if (type === 'note' && !note) return { success: false, error: 'Write the note first.' };
+  let followUpAt = '';
+  if (input?.followUpAt) { const d = new Date(input.followUpAt); if (Number.isNaN(d.getTime())) return { success: false, error: 'That date is not valid.' }; followUpAt = d.toISOString(); }
+
+  const admin = getAdminApp();
+  const db = admin.firestore();
+  try {
+    const ref = db.collection('trackerContacts').doc(contactId);
+    const snap = await ref.get();
+    if (!snap.exists || snap.data().agencyId !== caller.agencyId) return { success: false, error: 'Contact not found.' };
+    const contact = snap.data();
+    const isAdmin = caller.isOwner || caller.role === 'admin' || caller.role === 'it_engineer';
+    if (!isAdmin && contact.createdBy !== caller.uid) return { success: false, error: 'Not authorized to update this contact.' };
+
+    const settingsSnap = await db.collection('trackerSettings').doc(caller.agencyId).get();
+    const settings = settingsSnap.exists ? settingsSnap.data() : {};
+    const stages = sortStages(contact.stageType === 'sales' ? (settings.salesStages || DEFAULT_SALES_STAGES) : (settings.recruitingStages || DEFAULT_RECRUITING_STAGES));
+    const current = contact.stage || stages[0]?.name || '';
+
+    const wanted = input?.moveTo === undefined ? 'auto' : String(input.moveTo);
+    let target = null; let automatic = false;
+    if (wanted === 'auto') { target = type ? autoStage(stages, current, type) : null; automatic = true; }
+    else if (wanted !== 'stay') { if (!stages.some(st => st.name === wanted)) return { success: false, error: 'That stage no longer exists.' }; target = wanted; }
+    if (target === current) target = null;
+    if (!type && !target && !followUpAt) return { success: false, error: 'Nothing to save.' };
+
+    const now = new Date();
+    const who = { createdBy: caller.uid, createdByName: caller.fullName || '' };
+    const batch = db.batch();
+    const update = { updatedAt: now.toISOString() };
+    if (type) {
+      batch.set(ref.collection('activities').doc(), { type, note, ...(followUpAt && { followUpAt }), ...who, createdAt: now.toISOString() });
+      if (CONTACTED.includes(type)) update.lastContactedAt = now.toISOString();
+    }
+    if (followUpAt) update.nextFollowupAt = followUpAt;
+    if (target) {
+      update.stage = target; update.stageChangedAt = now.toISOString();
+      // One millisecond later so it sorts after the activity that caused it.
+      batch.set(ref.collection('activities').doc(), { type: 'stage', from: current, to: target, automatic, note: input?.undo ? `Moved back to "${target}"` : `Moved from "${current}" to "${target}"`, ...who, createdAt: new Date(now.getTime() + 1).toISOString() });
+    }
+    batch.update(ref, update);
+    await batch.commit();
+    return { success: true, stage: target || current, moved: !!target, previousStage: current, automatic: !!target && automatic, changes: update };
+  } catch (error) {
+    return { success: false, error: error.message };
+  }
+}
+
 export async function fetchTrackerActivities(contactId) {
   let caller;
   try { caller = await requireUser(); } catch { return { success: false, error: 'Unauthorized' }; }
@@ -332,7 +407,7 @@ export async function fetchTrackerActivities(contactId) {
     const snap = await db.collection('trackerContacts').doc(contactId)
       .collection('activities')
       .orderBy('createdAt', 'desc')
-      .limit(50)
+      .limit(200)
       .get();
 
     const activities = [];

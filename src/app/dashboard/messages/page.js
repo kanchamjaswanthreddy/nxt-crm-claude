@@ -122,7 +122,7 @@ export default function MessagesPage() {
     const r = await listConversations();
     if (!r.success) return;
     setMe(r.me); setConvs(r.conversations); setPolicy({ years: r.retentionYears, canReview: r.canReview });
-    window.dispatchEvent(new CustomEvent('nxt-unread-chats', { detail: r.conversations.filter(c => c.unread && c.id !== stamp.current.id).length }));
+    window.dispatchEvent(new CustomEvent('nxt-unread-chats', { detail: r.conversations.filter(c => c.id !== stamp.current.id).reduce((n, c) => n + (c.unreadCount || 0), 0) }));
   }, []);
 
   useEffect(() => {
@@ -288,7 +288,7 @@ export default function MessagesPage() {
                   <span className={s.convTop}><span className={s.convName}>{titleOf(c)}</span><span className={s.convTime}>{listTime(c.lastAt)}</span></span>
                   <span className={s.convLast}>{c.lastText ? `${c.lastBy && c.type !== 'direct' ? `${c.lastBy.split(' ')[0]}: ` : ''}${c.lastText}` : 'No messages yet'}</span>
                 </span>
-                {c.unread && c.id !== activeId && <span className={s.dot} aria-label="Unread" />}
+                {c.unread && c.id !== activeId && <span className={s.dot} aria-label={`${c.unreadCount} unread`}>{c.unreadCount > 99 ? '99+' : c.unreadCount}</span>}
               </button>
             </li>
           ))}

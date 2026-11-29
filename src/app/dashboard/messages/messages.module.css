@@ -19,7 +19,7 @@
 .convName { flex: 1; min-width: 0; font-size: 15px; font-weight: 600; color: #0C1022; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .convTime { flex: none; font-size: 12px; color: #5F5C56; }
 .convLast { font-size: 13.5px; color: #5F5C56; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.dot { flex: none; width: 10px; height: 10px; border-radius: 50%; background: #E3A94A; }
+.dot { flex: none; min-width: 24px; height: 24px; padding: 0 7px; border-radius: 999px; background: #E3A94A; color: #0C1022; font-size: 13px; font-weight: 700; display: grid; place-items: center; }
 .foundHead { padding: 12px 10px 4px; font-size: 13px; font-weight: 600; color: #8A5A0B; }
 .notice { margin: 0 -14px; padding: 10px 18px 12px; border-top: 1px solid #E7E3DA; font-size: 12.5px; line-height: 1.45; color: #5F5C56; }
 .notice a { color: #8A5A0B; font-weight: 600; }

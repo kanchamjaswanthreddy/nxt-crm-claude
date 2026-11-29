@@ -1,0 +1,36 @@
+/* "When" block in the event form: day chips, start time list, length chips. */
+.when.when { grid-column: 1 / -1; display: grid; gap: 14px; margin: 0; padding: 14px 16px 16px; border: 1.5px solid var(--border-color); border-radius: 18px; background: #FBFAF7; min-width: 0; }
+.when.when legend { padding: 0 6px; font-size: 14px; font-weight: 600; color: var(--brand-navy); }
+.days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
+.days button { display: flex; flex-direction: column; align-items: center; gap: 0; padding: 7px 2px; border: 1.5px solid var(--border-color); border-radius: 14px; background: #fff; font: inherit; color: #0C1022; cursor: pointer; transition: background 140ms ease, border-color 140ms ease, transform 140ms ease; min-width: 0; }
+.days button span { font-size: 12.5px; color: #5F5C56; white-space: nowrap; }
+.days button strong { font-size: 20px; font-weight: 700; line-height: 1.15; }
+.days button em { font-style: normal; font-size: 12px; color: #5F5C56; }
+.days button:hover { background: #FBF1DC; border-color: #F5D9A0; transform: translateY(-1px); }
+.days .dayOn, .days .dayOn:hover { background: #0C1022; border-color: #0C1022; color: #fff; }
+.days .dayOn span, .days .dayOn em { color: #F5D9A0; }
+.other.other { grid-column: 1 / -1; display: flex; align-items: center; gap: 10px; min-width: 0; }
+.other input { flex: 1; max-width: 220px; }
+.other.other span { flex: none; font-size: 14px; font-weight: 500; color: #5F5C56; }
+.when input:not([type="checkbox"]), .when select { width: 100%; min-height: 46px; padding: 10px 12px; border-radius: 14px; border: 1.5px solid var(--border-color); background: #fff; font: inherit; font-size: 15px; color: #0C1022; min-width: 0; }
+.when .other input { min-height: 40px; padding: 6px 10px; font-size: 14px; }
+.when input:focus-visible, .when select:focus-visible, .days button:focus-visible, .lengths button:focus-visible { outline: none; border-color: #E3A94A; box-shadow: 0 0 0 4px rgba(227, 169, 74, .22); }
+.allDay.allDay { display: flex; align-items: center; gap: 10px; font-size: 15px; color: #0C1022; cursor: pointer; width: fit-content; }
+.allDay input { width: 18px; height: 18px; accent-color: #0C1022; }
+.allDay span { font-weight: 500 !important; font-size: 15px !important; }
+.row { display: grid; grid-template-columns: minmax(150px, 1fr) minmax(0, 2.2fr); gap: 14px; align-items: start; }
+.field { display: grid; gap: 6px; min-width: 0; }
+.field > span { font-size: 14px; font-weight: 600; color: var(--brand-navy); }
+.field em { font-style: normal; font-weight: 400; color: var(--text-secondary); }
+.lengths { display: flex; flex-wrap: wrap; gap: 6px; }
+.lengths button { height: 46px; padding: 0 14px; border: 1.5px solid var(--border-color); border-radius: 14px; background: #fff; font: inherit; font-size: 14.5px; font-weight: 500; color: #0C1022; cursor: pointer; transition: background 140ms ease, border-color 140ms ease; }
+.lengths button:hover { background: #FBF1DC; border-color: #F5D9A0; }
+.lengths .lenOn, .lengths .lenOn:hover { background: #0C1022; border-color: #0C1022; color: #fff; }
+.summary { margin: 0; padding: 10px 14px; border-radius: 12px; background: #FBF1DC; font-size: 15px; font-weight: 500; color: #0C1022; }
+@media (max-width: 720px) {
+  .days { gap: 4px; }
+  .days button strong { font-size: 17px; }
+  .days button span, .days button em { font-size: 11px; }
+  .row { grid-template-columns: minmax(0, 1fr); }
+}
+@media (prefers-reduced-motion: reduce) { .days button, .lengths button { transition: none; } }

@@ -6,6 +6,7 @@ import PageHeader from '@/components/ui/PageHeader';
 import SegTabs from '@/components/ui/SegTabs';
 import Modal from '@/components/ui/Modal';
 import Avatar from '@/components/Avatar';
+import WhenPicker from './WhenPicker';
 import { useToast } from '@/components/ui/Toast';
 import { getDisplayName } from '@/lib/constants';
 import { fetchCalendar, saveCalendarEvent, deleteCalendarEvent, respondToEvent, saveEventOutcome, saveEventAttendance, fetchBusy, searchRecords } from '@/app/actions/calendar';
@@ -398,7 +399,7 @@ export default function CalendarPage() {
       </Modal>
 
       {/* Create or edit */}
-      <Modal isOpen={!!form} onClose={() => setForm(null)} title={form?.id ? 'Edit event' : 'New event'} size="md"
+      <Modal isOpen={!!form} onClose={() => setForm(null)} title={form?.id ? 'Edit event' : 'New event'} size="lg"
         footer={form && (
           <div className={s.modalFoot}>
             <span className={s.spacer} />
@@ -415,9 +416,7 @@ export default function CalendarPage() {
             <label><span>Who sees it</span>
               <select value={form.scope} disabled={form.type === 'personal'} onChange={(e) => setForm({ ...form, scope: e.target.value })}>{data.scopes.slice().reverse().map(k => <option key={k} value={k}>{SCOPE_LABEL[k]}</option>)}</select>
             </label>
-            <label className={s.check}><input type="checkbox" checked={form.allDay} onChange={(e) => setAllDay(e.target.checked)} /><span>All day</span></label>
-            <label><span>Starts</span><input type={form.allDay ? 'date' : 'datetime-local'} required value={form.start} onChange={(e) => setForm({ ...form, start: e.target.value, end: form.end < e.target.value ? e.target.value : form.end })} /></label>
-            <label><span>Ends</span><input type={form.allDay ? 'date' : 'datetime-local'} required min={form.start} value={form.end} onChange={(e) => setForm({ ...form, end: e.target.value })} /></label>
+            <WhenPicker allDay={form.allDay} start={form.start} end={form.end} onAllDay={setAllDay} onChange={({ start, end }) => setForm(f => ({ ...f, start, end }))} />
             {!form.allDay && <>
               <label><span>Repeats</span><select value={form.repeat} onChange={(e) => setForm({ ...form, repeat: e.target.value })}>{REPEATS.map(r => <option key={r.key} value={r.key}>{r.label}</option>)}</select></label>
               <label><span>Until <em>up to 1 year</em></span><input type="date" disabled={!form.repeat} min={form.start.slice(0, 10)} value={form.until} onChange={(e) => setForm({ ...form, until: e.target.value })} /></label>

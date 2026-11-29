@@ -12,10 +12,13 @@ import {
   addTrackerActivity,
   fetchTrackerActivities,
   updateTrackerSettings,
+  logTrackerProgress,
 } from '@/app/actions/tracker';
 import { useToast } from '@/components/ui/Toast';
 
 import SegTabs from '@/components/ui/SegTabs';
+import { StageTrack, QuickLog, Timeline, CardActions } from './PipelineLog';
+import pl from './pipelineLog.module.css';
 /* ── Constants ── */
 
 const CONTACT_TYPES = [
@@ -111,6 +114,7 @@ function timeAgo(iso) {
 export default function BusinessPipelinePage() {
   const { userProfile } = useUser();
 
+  const toast = useToast();
   const [settings, setSettings] = useState(null);
   const [contacts, setContacts] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -182,28 +186,41 @@ export default function BusinessPipelinePage() {
     e.dataTransfer.effectAllowed = 'move';
   };
 
+  /* ── Log and move ──
+     One call logs what happened and moves the contact to the right stage. Used by the card buttons,
+     the contact panel and by dragging, so every route behaves the same and lands in the history. */
+  const [moved, setMoved] = useState(null);
+  const [logFor, setLogFor] = useState(null);
+  const [busyId, setBusyId] = useState('');
+  const [logTick, setLogTick] = useState(0);
+  const progress = async (contact, input) => {
+    setBusyId(contact.id);
+    const res = await logTrackerProgress(contact.id, input);
+    setBusyId('');
+    if (!res.success) { toast.error(res.error); return res; }
+    setContacts(prev => prev.map(c => c.id === contact.id ? { ...c, ...res.changes } : c));
+    setDetailContact(prev => (prev && prev.id === contact.id ? { ...prev, ...res.changes } : prev));
+    setLogFor(prev => (prev && prev.id === contact.id ? { ...prev, ...res.changes } : prev));
+    setLogTick(t => t + 1);
+    if (res.moved && !input.undo) setMoved({ id: contact.id, name: contact.fullName, from: res.previousStage, to: res.stage, automatic: res.automatic });
+    else if (input.undo) { setMoved(null); toast.success(`Moved back to ${res.stage}`); }
+    else toast.success('Saved to the history');
+    return res;
+  };
+  useEffect(() => {
+    if (!moved) return undefined;
+    const t = setTimeout(() => setMoved(null), 9000);
+    return () => clearTimeout(t);
+  }, [moved]);
+
   const handleDrop = async (e, stageName) => {
     e.preventDefault();
     setDragOverStage(null);
     if (!draggedId) return;
     const contact = contacts.find(c => c.id === draggedId);
-    if (!contact || contact.stage === stageName) { setDraggedId(null); return; }
-
-    // Optimistic update
-    setContacts(prev => prev.map(c => c.id === draggedId ? { ...c, stage: stageName } : c));
     setDraggedId(null);
-
-    const res = await updateTrackerContact(contact.id, { stage: stageName });
-    if (!res.success) {
-      setContacts(prev => prev.map(c => c.id === contact.id ? { ...c, stage: contact.stage } : c));
-    } else {
-      await addTrackerActivity(contact.id, {
-        type: 'note',
-        note: `Stage changed to "${stageName}"`,
-        createdBy: userProfile.uid,
-        createdByName: [userProfile.first_name, userProfile.middle_name, userProfile.last_name].filter(Boolean).join(' ') || userProfile.full_name || '',
-      });
-    }
+    if (!contact || contact.stage === stageName) return;
+    await progress(contact, { moveTo: stageName });
   };
 
   /* ── Contact CRUD callbacks ── */
@@ -297,6 +314,9 @@ export default function BusinessPipelinePage() {
 
       {/* ── Main Content ── */}
       <div style={{ flex: 1, overflow: 'auto', padding: '0 0 8px' }}>
+        {view === 'board' && (
+          <p className={pl.tip}><span>Contacts move on their own. Tap <strong>Log</strong> on a card to record what happened, or the dark button to move it to the next stage. Dragging still works.</span></p>
+        )}
         {view === 'board' ? (
           <BoardView
             stages={stages}
@@ -308,6 +328,8 @@ export default function BusinessPipelinePage() {
             onDragLeave={() => setDragOverStage(null)}
             onDrop={handleDrop}
             onCardClick={setDetailContact}
+            onLog={setLogFor}
+            onProgress={progress}
           />
         ) : (
           <TableView
@@ -337,7 +359,32 @@ export default function BusinessPipelinePage() {
           onClose={() => setDetailContact(null)}
           onUpdated={handleContactUpdated}
           onDeleted={handleContactDeleted}
+          onProgress={(input) => progress(detailContact, input)}
+          busy={busyId === detailContact.id}
+          logTick={logTick}
         />
+      )}
+
+      {/* Quick log opened from a card */}
+      {logFor && (
+        <div className={pl.sheetBack} role="dialog" aria-modal="true" aria-label={`Log for ${logFor.fullName}`} onClick={() => setLogFor(null)}>
+          <div className={pl.sheet} onClick={e => e.stopPropagation()}>
+            <div className={pl.sheetHead}>
+              <div><strong>{logFor.fullName}</strong><span>Now in {logFor.stage || stages[0]?.name}</span></div>
+              <button type="button" className={pl.sheetClose} aria-label="Close" onClick={() => setLogFor(null)}>×</button>
+            </div>
+            <QuickLog contact={logFor} stages={stages} busy={busyId === logFor.id} compact={false}
+              onProgress={async (input) => { const r = await progress(logFor, input); if (r.success) setLogFor(null); return r; }} />
+          </div>
+        </div>
+      )}
+
+      {/* Moved notice with Undo */}
+      {moved && (
+        <div className={pl.moved} role="status">
+          <span>{moved.name} moved to <strong>{moved.to}</strong>{moved.automatic ? ' automatically' : ''}</span>
+          <button type="button" onClick={() => { const c = contacts.find(x => x.id === moved.id); if (c) progress(c, { moveTo: moved.from, undo: true }); }}>Undo</button>
+        </div>
       )}
       {settingsOpen && (
         <SettingsModal
@@ -380,7 +427,7 @@ function FilterSelect({ label, value, onChange, options }) {
    BOARD VIEW (Kanban)
    ══════════════════════════════════════════════════ */
 
-function BoardView({ stages, contacts, draggedId, dragOverStage, onDragStart, onDragOver, onDragLeave, onDrop, onCardClick }) {
+function BoardView({ stages, contacts, draggedId, dragOverStage, onDragStart, onDragOver, onDragLeave, onDrop, onLog, onProgress, onCardClick }) {
   return (
     <div style={{
       display: 'flex', gap: '14px', overflowX: 'auto', paddingBottom: '16px', minHeight: '400px',
@@ -421,11 +468,14 @@ function BoardView({ stages, contacts, draggedId, dragOverStage, onDragStart, on
                   onDragStart={onDragStart}
                   onClick={() => onCardClick(contact)}
                   isDragging={draggedId === contact.id}
+                  stages={stages}
+                  onLog={() => onLog(contact)}
+                  onProgress={(input) => onProgress(contact, input)}
                 />
               ))}
               {stageContacts.length === 0 && (
                 <div style={{ padding: '24px 12px', textAlign: 'center', color: 'var(--text-tertiary)', fontSize: '1rem' }}>
-                  Drop contacts here
+                  No one at this stage
                 </div>
               )}
             </div>
@@ -438,7 +488,7 @@ function BoardView({ stages, contacts, draggedId, dragOverStage, onDragStart, on
 
 /* ── Contact Card ── */
 
-function ContactCard({ contact, onDragStart, onClick, isDragging }) {
+function ContactCard({ contact, onDragStart, onClick, isDragging, stages, onLog, onProgress }) {
   const typeInfo = CONTACT_TYPES.find(t => t.value === contact.type) || CONTACT_TYPES[1];
   const priorityInfo = PRIORITIES.find(p => p.value === contact.priority) || PRIORITIES[1];
 
@@ -505,6 +555,7 @@ function ContactCard({ contact, onDragStart, onClick, isDragging }) {
           )}
         </div>
       )}
+      <CardActions contact={contact} stages={stages} onLog={onLog} onProgress={onProgress} />
     </div>
   );
 }
@@ -916,7 +967,8 @@ function AddContactModal({ stageType, stages, userProfile, onClose, onCreated })
    CONTACT DETAIL PANEL (slide-in from right)
    ══════════════════════════════════════════════════ */
 
-function ContactDetailPanel({ contact, stages, stageType, userProfile, onClose, onUpdated, onDeleted }) {
+function ContactDetailPanel({ contact, stages, stageType, userProfile, onClose, onUpdated, onDeleted, onProgress, busy, logTick }) {
+  const [tab, setTab] = useState('activity');
   const toast = useToast();
   const [editing, setEditing] = useState(false);
   const [form, setForm] = useState({ ...contact });
@@ -942,6 +994,12 @@ function ContactDetailPanel({ contact, stages, stageType, userProfile, onClose, 
     loadActivities();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [contact.id]);
+
+  // Refresh the history whenever something is logged or the stage changes (including Undo).
+  useEffect(() => {
+    if (logTick) loadActivities();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [logTick]);
 
   const set = (key, val) => setForm(prev => ({ ...prev, [key]: val }));
 
@@ -1125,6 +1183,15 @@ function ContactDetailPanel({ contact, stages, stageType, userProfile, onClose, 
           ) : (
             /* ── View Mode ── */
             <div>
+              <div style={{ marginBottom: '16px' }}>
+                <SegTabs label="Contact sections" value={tab} onChange={setTab} tabs={[{ key: 'activity', label: 'Activity' }, { key: 'details', label: 'Details' }]} />
+              </div>
+              {tab === 'activity' && (<>
+                <StageTrack contact={contact} stages={stages} busy={busy} onProgress={onProgress} />
+                <QuickLog contact={contact} stages={stages} busy={busy} onProgress={onProgress} compact />
+                <Timeline activities={activities} loading={loadingActivities} />
+              </>)}
+              {tab === 'details' && (<>
               {/* Quick Info */}
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px', marginBottom: '20px' }}>
                 <InfoField label="Phone" value={contact.phone} link={contact.phone ? `tel:${contact.phone}` : null} />
@@ -1250,59 +1317,7 @@ function ContactDetailPanel({ contact, stages, stageType, userProfile, onClose, 
                 </div>
               </div>
 
-              {/* ── Add Activity ── */}
-              <div style={{ marginBottom: '20px', padding: '14px', background: '#F7F5F0', borderRadius: '10px', border: '1px solid #e2e8f0' }}>
-                <span style={{ fontSize: '1rem', fontWeight: 700, color: 'var(--text-primary)', display: 'block', marginBottom: '10px' }}>Log Activity</span>
-                <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', marginBottom: '10px' }}>
-                  {ACTIVITY_TYPES.map(a => (
-                    <button key={a.value} onClick={() => setActivityType(a.value)} style={{
-                      padding: '4px 10px', borderRadius: '6px', border: '2px solid', fontSize: '0.9375rem', fontWeight: 600, cursor: 'pointer',
-                      borderColor: activityType === a.value ? '#E3A94A' : 'transparent',
-                      background: activityType === a.value ? 'rgba(227, 169, 74,0.1)' : '#fff',
-                      color: activityType === a.value ? 'var(--ink-gold)' : 'var(--text-secondary)',
-                    }}>{a.label}</button>
-                  ))}
-                </div>
-                <div style={{ display: 'flex', gap: '8px' }}>
-                  <input
-                    style={{ flex: 1, padding: '8px 12px', borderRadius: '8px', border: '1px solid rgba(0,0,0,0.12)', fontSize: '0.9375rem', outline: 'none' }}
-                    placeholder="Add a note..."
-                    value={activityNote}
-                    onChange={e => setActivityNote(e.target.value)}
-                    onKeyDown={e => { if (e.key === 'Enter') handleAddActivity(); }}
-                  />
-                  <button className="nxt-btn nxt-btn-primary" onClick={handleAddActivity} disabled={addingActivity}>{addingActivity ? '...' : 'Log'}</button>
-                </div>
-              </div>
-
-              {/* ── Activity Timeline ── */}
-              <div>
-                <span style={{ fontSize: '1rem', fontWeight: 700, color: 'var(--text-primary)', display: 'block', marginBottom: '12px' }}>Activity Timeline</span>
-                {loadingActivities ? (
-                  <p style={{ fontSize: '0.9375rem', color: 'var(--text-secondary)' }}>Loading...</p>
-                ) : activities.length === 0 ? (
-                  <p style={{ fontSize: '0.9375rem', color: 'var(--text-tertiary)' }}>No activities yet. Log your first interaction above.</p>
-                ) : (
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '1px' }}>
-                    {activities.map(a => {
-                      const atInfo = ACTIVITY_TYPES.find(t => t.value === a.type) || ACTIVITY_TYPES[10];
-                      return (
-                        <div key={a.id} style={{ display: 'flex', gap: '10px', padding: '10px 0', borderBottom: '1px solid #F1EFEA' }}>
-                          <span style={{ width: '8px', height: '8px', borderRadius: '50%', background: '#E3A94A', flexShrink: 0, marginTop: '6px' }} />
-                          <div style={{ flex: 1 }}>
-                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '2px' }}>
-                              <span style={{ fontSize: '1rem', fontWeight: 600, color: 'var(--text-primary)' }}>{atInfo.label}</span>
-                              <span style={{ fontSize: '1rem', color: 'var(--text-tertiary)' }}>{timeAgo(a.createdAt)}</span>
-                            </div>
-                            {a.note && <p style={{ fontSize: '0.9375rem', color: 'var(--text-secondary)', margin: 0 }}>{a.note}</p>}
-                            {a.createdByName && <span style={{ fontSize: '1rem', color: 'var(--text-tertiary)' }}>by {a.createdByName}</span>}
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
+              </>)}
             </div>
           )}
         </div>

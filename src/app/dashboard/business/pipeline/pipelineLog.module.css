@@ -1,0 +1,85 @@
+/* Pipeline Board: stage track, quick log, history, and the card buttons. */
+.small { display: block; font-size: 13px; color: #5F5C56; }
+.track { padding: 16px; border-radius: 16px; background: #FBFAF7; border: 1px solid #E7E3DA; margin-bottom: 14px; }
+.trackTop { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.trackTop strong { display: flex; align-items: center; gap: 8px; font-size: 18px; line-height: 1.25; }
+.trackTop strong i { width: 10px; height: 10px; border-radius: 50%; flex: none; }
+.steps { list-style: none; display: flex; gap: 4px; margin: 14px 0 12px; padding: 0; }
+.steps li { flex: 1; min-width: 0; }
+.steps button { display: block; width: 100%; height: 14px; padding: 0; border: 0; border-radius: 999px; background: #E7E3DA; cursor: pointer; transition: background 160ms ease, transform 160ms ease; }
+.steps button:hover:not(:disabled) { background: #C9C4B8; transform: scaleY(1.25); }
+.stepDone button { background: #1B2A4E; }
+.stepNow button { background: #E3A94A; cursor: default; }
+.steps button:focus-visible, .kind:focus-visible, .filters button:focus-visible, .cardActions button:focus-visible, .quick button:focus-visible { outline: 2px solid #E3A94A; outline-offset: 2px; }
+.jump { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 14px; color: #5F5C56; }
+.jump select { flex: 1; min-width: 180px; height: 38px; padding: 0 12px; border: 1px solid #E7E3DA; border-radius: 10px; background: #fff; font: inherit; font-size: 14.5px; color: #0C1022; }
+
+.log { margin-bottom: 18px; }
+.log h3, .timelineHead h3 { margin: 0 0 10px; font-size: 17px; font-weight: 700; color: #0C1022; }
+.kinds { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.kind { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; min-height: 68px; padding: 8px 4px; border: 1px solid #E7E3DA; border-radius: 14px; background: #fff; font: inherit; font-size: 13.5px; font-weight: 600; line-height: 1.2; text-align: center; color: #0C1022; cursor: pointer; transition: background 140ms ease, border-color 140ms ease, transform 140ms ease; }
+.kind svg { color: #8A5A0B; }
+.kind:hover { background: #FBF1DC; border-color: #F5D9A0; transform: translateY(-1px); }
+.kindOn, .kindOn:hover { background: #0C1022; border-color: #0C1022; color: #fff; }
+.kindOn svg { color: #F5D9A0; }
+.kindMore { color: #5F5C56; border-style: dashed; }
+.form { margin-top: 10px; padding: 14px; border-radius: 16px; background: #FBF1DC; animation: rise 200ms ease both; }
+@keyframes rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+.note { display: block; width: 100%; padding: 10px 14px; border: 1px solid #F5D9A0; border-radius: 12px; background: #fff; font: inherit; font-size: 15.5px; line-height: 1.5; color: #0C1022; resize: vertical; }
+.note:focus-visible, .quick input:focus-visible, .jump select:focus-visible { outline: 2px solid #E3A94A; outline-offset: 1px; }
+.whenRow { margin-top: 12px; }
+.whenRow > span { display: block; margin-bottom: 6px; font-size: 14px; font-weight: 600; color: #0C1022; }
+.quick { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.quick button { height: 36px; padding: 0 13px; border: 1px solid #F5D9A0; border-radius: 999px; background: #fff; font: inherit; font-size: 14px; font-weight: 500; color: #0C1022; cursor: pointer; }
+.quick button:hover { border-color: #E3A94A; }
+.quick .quickOn { background: #0C1022; border-color: #0C1022; color: #fff; }
+.quick input { height: 36px; padding: 0 10px; border: 1px solid #F5D9A0; border-radius: 10px; background: #fff; font: inherit; font-size: 14px; color: #0C1022; min-width: 0; }
+.moveHint { display: flex; align-items: center; gap: 10px; margin-top: 12px; padding: 10px 12px; border-radius: 12px; background: #fff; font-size: 15px; color: #0C1022; cursor: pointer; }
+.moveHint input { width: 18px; height: 18px; accent-color: #0C1022; flex: none; }
+.formFoot { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
+
+.timelineHead { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 6px; }
+.timelineHead h3 { margin: 0; }
+.filters { display: flex; flex-wrap: wrap; gap: 4px; }
+.filters button { height: 32px; padding: 0 12px; border: 1px solid transparent; border-radius: 999px; background: #F1EFEA; font: inherit; font-size: 13.5px; font-weight: 500; color: #5F5C56; cursor: pointer; }
+.filters .filterOn { background: #0C1022; color: #fff; }
+.empty { margin: 12px 0; padding: 18px; border-radius: 14px; background: #FBFAF7; border: 1px dashed #D9D4C8; font-size: 15px; line-height: 1.5; color: #5F5C56; }
+.day h4 { margin: 16px 0 6px; font-size: 13.5px; font-weight: 600; color: #8A5A0B; }
+.day ul { list-style: none; margin: 0; padding: 0; position: relative; }
+.day ul::before { content: ''; position: absolute; left: 15px; top: 16px; bottom: 16px; width: 2px; background: #F1EFEA; }
+.day li { position: relative; display: flex; gap: 12px; padding: 8px 0; }
+.itemIcon { position: relative; z-index: 1; flex: none; width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; background: #FBF1DC; color: #8A5A0B; border: 2px solid #fff; }
+.itemStage .itemIcon { background: #1B2A4E; color: #F5D9A0; }
+.itemBody { flex: 1; min-width: 0; padding-top: 3px; }
+.itemTop { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+.itemTop strong { font-size: 15.5px; color: #0C1022; }
+.itemTop time { flex: none; font-size: 13px; color: #5F5C56; }
+.itemNote { margin: 4px 0 0; padding: 8px 12px; border-radius: 4px 12px 12px 12px; background: #FBFAF7; font-size: 15px; line-height: 1.5; color: #0C1022; white-space: pre-wrap; overflow-wrap: anywhere; }
+.itemMeta { margin: 2px 0 0; font-size: 13.5px; color: #5F5C56; }
+.itemBy { margin: 3px 0 0; font-size: 12.5px; color: #6F6B63; }
+
+.cardActions { display: flex; gap: 6px; margin-top: 10px; }
+.cardActions button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 34px; padding: 0 12px; border: 1px solid #E7E3DA; border-radius: 10px; background: #fff; font: inherit; font-size: 13.5px; font-weight: 600; color: #0C1022; cursor: pointer; min-width: 0; }
+.cardActions button:hover { background: #FBF1DC; border-color: #F5D9A0; }
+.cardActions .cardNext { flex: 1; background: #0C1022; border-color: #0C1022; color: #fff; }
+.cardActions .cardNext:hover { background: #1B2A4E; border-color: #1B2A4E; }
+.cardNext span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cardNext svg { flex: none; color: #F5D9A0; }
+
+/* "Moved" notice with Undo, bottom centre of the screen. */
+.moved { position: fixed; left: 50%; bottom: 28px; transform: translateX(-50%); z-index: 1200; display: flex; align-items: center; gap: 14px; max-width: calc(100vw - 32px); padding: 12px 14px 12px 20px; border-radius: 16px; background: #0C1022; color: #fff; font-size: 15px; box-shadow: 0 18px 40px rgba(12, 16, 34, .3); animation: rise 220ms ease both; }
+.moved strong { color: #F5D9A0; }
+.moved button { flex: none; height: 34px; padding: 0 14px; border: 0; border-radius: 10px; background: #fff; font: inherit; font-size: 14px; font-weight: 600; color: #0C1022; cursor: pointer; }
+
+/* Quick log opened from a card. */
+.sheetBack { position: fixed; inset: 0; z-index: 1100; display: grid; place-items: center; padding: 16px; background: rgba(12, 16, 34, .35); }
+.sheet { width: 100%; max-width: 480px; max-height: calc(100vh - 32px); overflow-y: auto; padding: 22px; border-radius: 22px; background: #fff; box-shadow: 0 30px 70px rgba(12, 16, 34, .3); animation: rise 200ms ease both; }
+.sheetHead { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
+.sheetHead strong { display: block; font-size: 19px; color: #0C1022; }
+.sheetHead span { font-size: 14px; color: #5F5C56; }
+.sheetClose { flex: none; width: 36px; height: 36px; border: 0; border-radius: 10px; background: #F1EFEA; font-size: 18px; color: #0C1022; cursor: pointer; }
+.tip { display: flex; align-items: center; gap: 10px; margin: 0 0 14px; padding: 10px 14px; border-radius: 12px; background: #FBF1DC; font-size: 14.5px; color: #5F5C56; }
+.tip strong { color: #0C1022; }
+
+@media (max-width: 640px) { .kinds { grid-template-columns: repeat(3, minmax(0, 1fr)); } .moved { bottom: 16px; } }
+@media (prefers-reduced-motion: reduce) { .form, .moved, .sheet { animation: none; } .kind, .steps button { transition: none; } }
