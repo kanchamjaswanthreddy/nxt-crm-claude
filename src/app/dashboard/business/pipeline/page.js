@@ -80,6 +80,8 @@ const ACTIVITY_TYPES = [
   { value: 'note', label: 'Note', icon: '' },
 ];
 
+// Lead and client records store the two-letter code, so a contact's state is converted when it is handed over.
+const STATE_CODE = { Alabama: 'AL', Alaska: 'AK', Arizona: 'AZ', Arkansas: 'AR', California: 'CA', Colorado: 'CO', Connecticut: 'CT', Delaware: 'DE', Florida: 'FL', Georgia: 'GA', Hawaii: 'HI', Idaho: 'ID', Illinois: 'IL', Indiana: 'IN', Iowa: 'IA', Kansas: 'KS', Kentucky: 'KY', Louisiana: 'LA', Maine: 'ME', Maryland: 'MD', Massachusetts: 'MA', Michigan: 'MI', Minnesota: 'MN', Mississippi: 'MS', Missouri: 'MO', Montana: 'MT', Nebraska: 'NE', Nevada: 'NV', 'New Hampshire': 'NH', 'New Jersey': 'NJ', 'New Mexico': 'NM', 'New York': 'NY', 'North Carolina': 'NC', 'North Dakota': 'ND', Ohio: 'OH', Oklahoma: 'OK', Oregon: 'OR', Pennsylvania: 'PA', 'Rhode Island': 'RI', 'South Carolina': 'SC', 'South Dakota': 'SD', Tennessee: 'TN', Texas: 'TX', Utah: 'UT', Vermont: 'VT', Virginia: 'VA', Washington: 'WA', 'West Virginia': 'WV', Wisconsin: 'WI', Wyoming: 'WY' };
 const US_STATES = ['Alabama','Alaska','Arizona','Arkansas','California','Colorado','Connecticut','Delaware','Florida','Georgia','Hawaii','Idaho','Illinois','Indiana','Iowa','Kansas','Kentucky','Louisiana','Maine','Maryland','Massachusetts','Michigan','Minnesota','Mississippi','Missouri','Montana','Nebraska','Nevada','New Hampshire','New Jersey','New Mexico','New York','North Carolina','North Dakota','Ohio','Oklahoma','Oregon','Pennsylvania','Rhode Island','South Carolina','South Dakota','Tennessee','Texas','Utah','Vermont','Virginia','Washington','West Virginia','Wisconsin','Wyoming'];
 
 /* ── Helpers ── */
@@ -1184,7 +1186,7 @@ function ContactDetailPanel({ contact, stages, stageType, userProfile, onClose, 
                     if (contact.phone) params.set('phone', contact.phone);
                     if (contact.dateOfBirth) params.set('dateOfBirth', contact.dateOfBirth);
                     if (contact.city) params.set('city', contact.city);
-                    if (contact.state) params.set('state', contact.state);
+                    if (contact.state) params.set('state', STATE_CODE[contact.state] || contact.state);
                     if (contact.occupation) params.set('occupation', contact.occupation);
                     params.set('fromPipeline', contact.id);
                     const qs = params.toString();
@@ -1196,7 +1198,7 @@ function ContactDetailPanel({ contact, stages, stageType, userProfile, onClose, 
                     if (contact.phone) leadParams.set('phone', contact.phone);
                     if (contact.dateOfBirth) leadParams.set('dateOfBirth', contact.dateOfBirth);
                     if (contact.city) leadParams.set('city', contact.city);
-                    if (contact.state) leadParams.set('state', contact.state);
+                    if (contact.state) leadParams.set('state', STATE_CODE[contact.state] || contact.state);
                     leadParams.set('fromPipeline', contact.id);
                     const leadQs = leadParams.toString();
 

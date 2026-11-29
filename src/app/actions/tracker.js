@@ -134,7 +134,8 @@ export async function createTrackerContact(data) {
     [data.phone, 'Phone', FIELD_LIMITS.phone],
     [data.email, 'Email', FIELD_LIMITS.email],
     [data.city, 'City', FIELD_LIMITS.general],
-    [data.state, 'State', FIELD_LIMITS.state],
+    // The Pipeline Board keeps the full state name ("New York"), so the two-letter limit used elsewhere does not apply.
+    [data.state, 'State', 30],
     [data.notes, 'Notes', FIELD_LIMITS.note],
     [data.policyNumber, 'Policy number', FIELD_LIMITS.policyNumber],
     [data.carrier, 'Carrier', FIELD_LIMITS.general],
