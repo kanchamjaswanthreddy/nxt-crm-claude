@@ -58,9 +58,12 @@ export default function LeadsPage() {
 
   const loadLeads = useCallback(async () => {
     setIsLoading(true);
-    const res = await fetchLeads();
-    if (res.success) {
-      setLeads(res.leads);
+    try {
+      const res = await fetchLeads();
+      if (res.success) setLeads(res.leads);
+      else toast.error(res.error || 'Your leads could not be loaded. Please refresh the page.');
+    } catch {
+      toast.error('Your leads could not be loaded. Please refresh the page.');
     }
     setIsLoading(false);
   }, []);

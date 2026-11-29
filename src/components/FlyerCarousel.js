@@ -18,7 +18,7 @@ const VALUES = [
 ];
 
 const BASE_SLIDES = [
-  { kind: 'lead', key: 'vision', label: 'Our vision', title: 'Where advisors own their future and every family is protected', text: 'To be a financial services company built on integrity and purpose.', photo: 'our-vision' },
+  { kind: 'lead', key: 'vision', label: 'Our vision', title: 'Built on integrity and purpose', text: 'To be a financial services company built on integrity and purpose — where advisors own their future and every family is protected.', photo: 'our-vision' },
   { kind: 'lead', key: 'mission', label: 'Our mission', title: 'Careers worth having, agencies worth owning, legacies worth leaving', text: 'While giving every family access to financial protection they can trust.', photo: 'our-mission' },
   { kind: 'protect', key: 'protect', label: 'What we stand for', title: 'Our values spell PROTECT', text: 'Seven commitments behind every career we build and every family we serve. Pick a letter.' },
   ...VALUES.map((v, i) => ({ kind: 'value', key: `v${i}`, valueIndex: i, label: `Value ${i + 1} of 7`, title: v.name, text: v.line, points: v.points, photo: v.photo, cta: v.cta })),

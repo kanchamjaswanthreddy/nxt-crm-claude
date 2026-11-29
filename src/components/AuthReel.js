@@ -4,7 +4,7 @@ import s from './AuthReel.module.css';
 // (vision, mission and the seven PROTECT values). Pure CSS, so it costs nothing to run
 // and stops for people who ask for reduced motion.
 const REEL = [
-  { tag: 'Our vision', a: 'Where advisors', b: 'own their future', text: 'Every family protected, with integrity and purpose.', photo: 'our-vision', letter: 'V', pos: 'center 62%' },
+  { tag: 'Our vision', a: 'Where advisors', b: 'own their future', text: 'To be a financial services company built on integrity and purpose — where advisors own their future and every family is protected.', photo: 'our-vision', letter: 'V', pos: 'center 62%' },
   { tag: 'Our mission', a: 'Build a legacy', b: 'worth leaving', text: 'Careers worth having, agencies worth owning, and protection every family can trust.', photo: 'our-mission', letter: 'M', pos: 'center' },
   { tag: 'Value 1 of 7', a: 'Partnership', b: 'We win together', text: 'Your goals are our goals.', photo: 'partnership', letter: 'P', pos: '72% center' },
   { tag: 'Value 2 of 7', a: 'Responsibility', b: 'We do what’s right', text: 'Clients’ best interests first, every time.', photo: 'responsibility', letter: 'R', pos: 'center' },

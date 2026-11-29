@@ -94,9 +94,24 @@ export async function createLead(data) {
         }
       }
 
-      // 2. Determine Assignment
-      let ownerAgentId = data.ownerAgentId || null;
-      let ownerHierarchyPath = data.ownerHierarchyPath || null;
+      // 2. Determine Assignment (decided here, never taken on trust from the browser)
+      //    - An agent adding or importing a lead owns it. Without this the lead was saved with no owner,
+      //      so the agent who had just typed it in could not see it.
+      //    - The owner and admins may pick an agent; with no pick, the agency's assignment mode applies.
+      const isPrivileged = caller.isOwner || caller.role === 'admin' || caller.role === 'it_engineer';
+      let ownerAgentId = null;
+      let ownerHierarchyPath = null;
+      if (!isPrivileged) {
+        const meSnap = await transaction.get(db.collection('agents').doc(caller.uid));
+        ownerAgentId = caller.uid;
+        ownerHierarchyPath = (meSnap.exists && meSnap.data().hierarchyPath) || `/${caller.uid}`;
+      } else if (data.ownerAgentId) {
+        const pickSnap = await transaction.get(db.collection('agents').doc(String(data.ownerAgentId)));
+        if (pickSnap.exists && pickSnap.data().agency_id === agencyId) {
+          ownerAgentId = pickSnap.id;
+          ownerHierarchyPath = pickSnap.data().hierarchyPath || `/${pickSnap.id}`;
+        }
+      }
 
       if (!ownerAgentId && !duplicateOfLeadId) {
         const agencyRef = db.collection('agencies').doc(agencyId);
@@ -654,6 +669,12 @@ export async function fetchLeads(hierarchyPath) {
   const db = admin.firestore();
 
   try {
+    // The caller's place in the hierarchy comes from the server, not from the browser.
+    const meSnap = await db.collection('agents').doc(caller.uid).get();
+    const myPath = (meSnap.exists && meSnap.data().hierarchyPath) || `/${caller.uid}`;
+    const isPrivileged = caller.isOwner || caller.role === 'admin' || caller.role === 'it_engineer';
+    hierarchyPath = myPath;
+
     let query = db.collection('leads').where('agencyId', '==', caller.agencyId);
 
     // If admin or manager, they can see unassigned leads.
@@ -662,8 +683,23 @@ export async function fetchLeads(hierarchyPath) {
     const snapshot = await query.get();
     let leads = [];
 
+    // Repair: leads an agent added before the fix were saved with no owner. They were never assigned to anyone
+    // (reassigning always sets an owner), so they are handed back to the agent who created them.
+    const orphans = isPrivileged ? [] : snapshot.docs.filter(d => !d.data().ownerAgentId && d.data().createdByAgentId === caller.uid && !d.data().duplicateOfLeadId);
+    const claimed = new Set();
+    for (let i = 0; i < orphans.length; i += 200) {
+      const chunk = orphans.slice(i, i + 200);
+      try {
+        await db.runTransaction(async (transaction) => {
+          chunk.forEach(d => transaction.update(d.ref, { ownerAgentId: caller.uid, ownerHierarchyPath: myPath, updatedAt: admin.firestore.FieldValue.serverTimestamp() }));
+          incrementAgentMetrics(transaction, admin, db, caller.agencyId, caller.uid, myPath, { leadsAssignedCount: chunk.length });
+        });
+        chunk.forEach(d => claimed.add(d.id));
+      } catch (e) { console.error('lead repair failed', e); }
+    }
+
     snapshot.forEach(doc => {
-      const data = doc.data();
+      const data = claimed.has(doc.id) ? { ...doc.data(), ownerAgentId: caller.uid, ownerHierarchyPath: myPath } : doc.data();
       // Apply visibility rules
       let canSee = false;
 
@@ -671,7 +707,7 @@ export async function fetchLeads(hierarchyPath) {
         canSee = true;
       } else if (data.ownerHierarchyPath && hierarchyPath && data.ownerHierarchyPath.startsWith(hierarchyPath + '/')) {
         canSee = true;
-      } else if (!data.ownerAgentId && (caller.role === 'admin' || caller.role === 'it_engineer')) {
+      } else if (!data.ownerAgentId && isPrivileged) {
         canSee = true;
       }
 
