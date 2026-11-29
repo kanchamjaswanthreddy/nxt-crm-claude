@@ -5,7 +5,8 @@
 .logo { position: absolute; z-index: 2; left: clamp(22px, 4.4vw, 68px); top: clamp(20px, 4.4vh, 46px); height: clamp(64px, 10.5vh, 104px); }
 
 /* The card never moves while the reel plays behind it */
-.card { position: relative; z-index: 2; width: 100%; max-width: 440px; max-height: calc(100vh - 48px); overflow-y: auto; padding: clamp(28px, 3.4vw, 46px) clamp(24px, 3vw, 42px); border-radius: 34px; background: rgba(251, 250, 247, 0.97); border: 1px solid #fff; box-shadow: 0 0 0 10px rgba(255, 255, 255, 0.28), 0 50px 100px -30px rgba(12, 16, 34, 0.7); }
+/* Wide enough to hold its own beside the reel: about 38% of the screen, between 440px and 560px. */
+.card { position: relative; z-index: 2; width: 100%; max-width: clamp(440px, 38vw, 560px); max-height: calc(100vh - 48px); overflow-y: auto; padding: clamp(28px, 3.4vw, 46px) clamp(24px, 3vw, 42px); border-radius: 34px; background: rgba(251, 250, 247, 0.97); border: 1px solid #fff; box-shadow: 0 0 0 10px rgba(255, 255, 255, 0.28), 0 50px 100px -30px rgba(12, 16, 34, 0.7); }
 .card[data-wide] { max-width: 640px; }
 .formBody { width: 100%; }
 .formFooter { margin: 22px 0 0; font-size: 13px; color: #5F5C56; }
