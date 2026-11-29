@@ -38,7 +38,7 @@ export async function saveBookingSettings(input) {
   try {
     const settings = clean(input);
     if (settings.enabled && settings.days.length === 0) return { success: false, error: 'Choose at least one day.' };
-    await getAdminApp().firestore().collection('bookingSettings').doc(caller.uid).set({ ...settings, agencyId: caller.agencyId, updatedAt: new Date().toISOString() });
+    await getAdminApp().firestore().collection('bookingSettings').doc(caller.uid).set({ ...settings, agencyId: caller.agencyId || null, updatedAt: new Date().toISOString() });
     return { success: true, settings };
   } catch (error) { return { success: false, error: error.message }; }
 }

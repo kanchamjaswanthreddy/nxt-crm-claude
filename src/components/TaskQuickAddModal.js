@@ -7,6 +7,15 @@ import Card from '@/components/ui/Card';
 import Input from '@/components/ui/Input';
 import { useToast } from '@/components/ui/Toast';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
+import WhenPicker from '@/app/dashboard/calendar/WhenPicker';
+
+// A sensible first guess for the due time: 5 PM today, or 9 AM tomorrow once the afternoon is nearly over.
+const firstDue = () => {
+  const d = new Date(); const late = d.getHours() >= 16;
+  if (late) d.setDate(d.getDate() + 1);
+  const p = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${late ? '09:00' : '17:00'}`;
+};
 
 const dn = (a) => [a?.first_name, a?.middle_name, a?.last_name].filter(Boolean).join(' ') || a?.full_name || a?.name || a?.email || '';
 
@@ -47,7 +56,7 @@ export default function TaskQuickAddModal({ isOpen, onClose, userProfile, prefil
         setForm({
           title: '',
           description: '',
-          dueAt: '',
+          dueAt: firstDue(),
           priority: 'medium',
           assigneeId: userProfile.uid,
           relatedLeadId: prefillLeadId,
@@ -146,7 +155,7 @@ export default function TaskQuickAddModal({ isOpen, onClose, userProfile, prefil
       }}
       onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}
     >
-      <Card style={{ width: '520px', maxHeight: '90vh', overflowY: 'auto' }}>
+      <Card style={{ width: '580px', maxWidth: '94vw', maxHeight: '90vh', overflowY: 'auto' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 'var(--space-3)' }}>
           <div>
             <h3 style={{ margin: 0, color: 'var(--brand-navy)', fontSize: 'var(--text-h2)', fontWeight: '600' }}>
@@ -247,27 +256,20 @@ export default function TaskQuickAddModal({ isOpen, onClose, userProfile, prefil
             )}
           </div>
 
-          <div style={{ display: 'flex', gap: 'var(--space-2)' }}>
-            <div style={{ flex: 1 }}>
-              <Input
-                label="Due Date & Time *"
-                type="datetime-local"
-                value={form.dueAt}
-                onChange={e => setForm({ ...form, dueAt: e.target.value })}
-                required
-              />
-            </div>
-            <div style={{ flex: 1 }}>
-              <label style={labelStyle}>Priority</label>
-              <select
-                value={form.priority}
-                onChange={e => setForm({ ...form, priority: e.target.value })}
-                style={selectStyle}
-              >
-                <option value="low">Low</option>
-                <option value="medium">Medium</option>
-                <option value="high">High</option>
-              </select>
+          <WhenPicker single legend="Due date and time" lead="Due " start={form.dueAt} onChange={({ start }) => setForm(f => ({ ...f, dueAt: start }))} />
+
+          <div>
+            <span style={labelStyle} id="task-priority-label">Priority</span>
+            <div role="group" aria-labelledby="task-priority-label" style={{ display: 'flex', gap: '6px' }}>
+              {[['low', 'Low'], ['medium', 'Medium'], ['high', 'High']].map(([key, label]) => {
+                const on = form.priority === key;
+                return (
+                  <button key={key} type="button" aria-pressed={on} onClick={() => setForm({ ...form, priority: key })}
+                    style={{ flex: 1, height: '44px', borderRadius: '14px', border: `1.5px solid ${on ? '#0C1022' : 'var(--border-color)'}`, background: on ? '#0C1022' : '#fff', color: on ? '#fff' : '#0C1022', font: 'inherit', fontSize: '14.5px', fontWeight: 500, cursor: 'pointer' }}>
+                    {label}
+                  </button>
+                );
+              })}
             </div>
           </div>
 

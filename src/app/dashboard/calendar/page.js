@@ -30,8 +30,14 @@ const REPEAT_TEXT = { daily: 'Repeats every day', weekly: 'Repeats every week', 
 const RECORD = { lead: { label: 'Lead', href: (id) => `/dashboard/leads/${id}` }, client: { label: 'Client', href: (id) => `/dashboard/clients/${id}` }, deal: { label: 'Deal', href: (id) => `/dashboard/deals/${id}` } };
 const ANSWERS = [{ key: 'yes', label: 'Yes' }, { key: 'maybe', label: 'Maybe' }, { key: 'no', label: 'No' }];
 const MY_TZ = Intl.DateTimeFormat().resolvedOptions().timeZone || 'America/New_York';
-const minToTime = (m) => `${pad(Math.floor(m / 60))}:${pad(m % 60)}`;
-const timeToMin = (t) => { const [h, m] = String(t).split(':').map(Number); return (h || 0) * 60 + (m || 0); };
+const minLabel = (m) => { const h = Math.floor(m / 60) % 24; return `${((h + 11) % 12) + 1}:${String(m % 60).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`; };
+const ZONES = [['America/New_York', 'Eastern time'], ['America/Chicago', 'Central time'], ['America/Denver', 'Mountain time'], ['America/Phoenix', 'Arizona time'], ['America/Los_Angeles', 'Pacific time'], ['America/Anchorage', 'Alaska time'], ['Pacific/Honolulu', 'Hawaii time']];
+const zoneName = (tz) => ZONES.find(z => z[0] === tz)?.[1] || String(tz || '').replace(/_/g, ' ');
+const DAY_FULL = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+function daysText(days) {
+  const d = [...days].sort(); if (d.length === 7) return 'every day'; if (d.join() === '1,2,3,4,5') return 'Monday to Friday'; if (d.join() === '0,6') return 'weekends';
+  const names = d.map(i => DAY_FULL[i]); return names.length <= 1 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
+}
 
 // ── date helpers (all in the viewer's own time zone) ──
 const startOfDay = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
@@ -84,6 +90,9 @@ export default function CalendarPage() {
   const [booking, setBooking] = useState(null);       // booking page settings pop-up
   const [bookingPath, setBookingPath] = useState('');
   const [copied, setCopied] = useState(false);
+  const [bookingLive, setBookingLive] = useState(false);   // is the page switched on in what was last saved
+  const [bookingNote, setBookingNote] = useState(null);     // result of the last save, shown inside the pop-up
+  const [bookingSaving, setBookingSaving] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [hidden, setHidden] = useState([]);           // event types switched off
@@ -224,14 +233,18 @@ export default function CalendarPage() {
   const openBooking = async () => {
     const r = await fetchBookingSettings().catch(() => ({ success: false }));
     if (!r.success) { toast.error(r.error || 'Could not load your booking page.'); return; }
-    setCopied(false); setBookingPath(r.path); setBooking({ ...r.settings, tz: r.settings.enabled ? r.settings.tz : MY_TZ });
+    setCopied(false); setBookingNote(null); setBookingLive(!!r.settings.enabled); setBookingPath(r.path); setBooking({ ...r.settings, tz: r.settings.enabled ? r.settings.tz : MY_TZ });
   };
   const saveBooking = async (e) => {
-    e.preventDefault();
-    const r = await saveBookingSettings(booking).catch(() => ({ success: false }));
-    if (!r.success) { toast.error(r.error || 'Could not save.'); return; }
-    toast.success(r.settings.enabled ? 'Booking page is on' : 'Booking page is off'); setBooking(r.settings);
+    e.preventDefault(); if (bookingSaving) return;
+    setBookingSaving(true); setBookingNote(null);
+    const r = await saveBookingSettings(booking).catch(() => ({ success: false, error: 'Could not reach the server. Check your connection and try again.' }));
+    setBookingSaving(false);
+    if (!r.success) { setBookingNote({ ok: false, text: r.error || 'Could not save. Please try again.' }); return; }
+    setBooking(r.settings); setBookingLive(r.settings.enabled);
+    setBookingNote({ ok: true, text: r.settings.enabled ? 'Saved. Your booking page is on. Copy the link and share it.' : 'Saved. Your booking page is off, so the link no longer works.' });
   };
+  const editBooking = (patch) => { setBookingNote(null); setBooking(b => ({ ...b, ...patch })); };
   const copyBooking = async () => { try { await navigator.clipboard.writeText(`${window.location.origin}${bookingPath}`); setCopied(true); } catch { toast.error('Could not copy. Select the link and copy it.'); } };
 
   const remove = async (onlyThis) => {
@@ -481,22 +494,50 @@ export default function CalendarPage() {
 
       {/* Booking page settings */}
       <Modal isOpen={!!booking} onClose={() => setBooking(null)} title="Your booking page" size="md"
-        footer={booking && (<div className={s.modalFoot}><span className={s.spacer} /><button type="button" className="nxt-btn" onClick={() => setBooking(null)}>Close</button><button type="submit" form="booking-form" className="nxt-btn nxt-btn-primary">Save</button></div>)}>
+        footer={booking && (
+          <div className={s.modalFoot}>
+            {bookingNote && <span className={s.saveNote} data-ok={bookingNote.ok || undefined} role={bookingNote.ok ? 'status' : 'alert'}>{bookingNote.text}</span>}
+            <span className={s.spacer} />
+            <button type="button" className="nxt-btn" onClick={() => setBooking(null)}>{bookingNote?.ok ? 'Done' : 'Close'}</button>
+            <button type="submit" form="booking-form" className="nxt-btn nxt-btn-primary" disabled={bookingSaving}>{bookingSaving ? 'Saving…' : 'Save'}</button>
+          </div>
+        )}>
         {booking && (
           <form id="booking-form" className={s.form} onSubmit={saveBooking}>
             <p className={`${s.full} ${s.help}`}>Share one link and let clients pick a free time. They see only your name and open times; the appointment lands on your calendar and a new person becomes a lead.</p>
-            <label className={`${s.check} ${s.full}`}><input type="checkbox" checked={booking.enabled} onChange={(e) => setBooking({ ...booking, enabled: e.target.checked })} /><span>Let people book time with me</span></label>
+            <label className={`${s.check} ${s.full} ${s.switchRow}`} data-on={booking.enabled || undefined}><input type="checkbox" checked={booking.enabled} onChange={(e) => editBooking({ enabled: e.target.checked })} /><span>Let people book time with me</span></label>
             <fieldset className={s.full}><legend>Days</legend>
-              <div className={s.dayPick}>{WEEKDAYS.map((d, i) => <label key={d} data-on={booking.days.includes(i) || undefined}><input type="checkbox" checked={booking.days.includes(i)} onChange={(e) => setBooking({ ...booking, days: e.target.checked ? [...booking.days, i].sort() : booking.days.filter(x => x !== i) })} />{d}</label>)}</div>
+              <div className={s.dayPick}>{WEEKDAYS.map((d, i) => <label key={d} data-on={booking.days.includes(i) || undefined}><input type="checkbox" checked={booking.days.includes(i)} onChange={(e) => editBooking({ days: e.target.checked ? [...booking.days, i].sort() : booking.days.filter(x => x !== i) })} />{d}</label>)}</div>
+              <div className={s.quick}><button type="button" onClick={() => editBooking({ days: [1, 2, 3, 4, 5] })}>Monday to Friday</button><button type="button" onClick={() => editBooking({ days: [0, 1, 2, 3, 4, 5, 6] })}>Every day</button></div>
             </fieldset>
-            <label><span>From</span><input type="time" step={900} value={minToTime(booking.startMin)} onChange={(e) => setBooking({ ...booking, startMin: timeToMin(e.target.value) })} /></label>
-            <label><span>To</span><input type="time" step={900} value={minToTime(booking.endMin)} onChange={(e) => setBooking({ ...booking, endMin: timeToMin(e.target.value) })} /></label>
-            <label><span>Appointment length</span><select value={booking.slotMin} onChange={(e) => setBooking({ ...booking, slotMin: Number(e.target.value) })}>{[15, 30, 45, 60].map(m => <option key={m} value={m}>{m} minutes</option>)}</select></label>
-            <label><span>Time zone</span><input type="text" value={booking.tz} onChange={(e) => setBooking({ ...booking, tz: e.target.value })} /></label>
-            <label className={s.full}><span>Short note for visitors <em>optional</em></span><input type="text" maxLength={300} value={booking.intro} onChange={(e) => setBooking({ ...booking, intro: e.target.value })} placeholder="A free 30-minute review of your coverage" /></label>
-            {booking.enabled && (
+            <label><span>From</span>
+              <select value={booking.startMin} onChange={(e) => { const v = Number(e.target.value); editBooking({ startMin: v, endMin: Math.max(booking.endMin, v + 60) }); }}>
+                {!(booking.startMin % 30 === 0 && booking.startMin >= 300 && booking.startMin <= 1320) && <option value={booking.startMin}>{minLabel(booking.startMin)}</option>}
+                {Array.from({ length: 35 }, (_, i) => 300 + i * 30).map(m => <option key={m} value={m}>{minLabel(m)}</option>)}
+              </select>
+            </label>
+            <label><span>To</span>
+              <select value={booking.endMin} onChange={(e) => editBooking({ endMin: Number(e.target.value) })}>
+                {!(booking.endMin % 30 === 0 && booking.endMin > booking.startMin && booking.endMin <= 1380) && <option value={booking.endMin}>{minLabel(booking.endMin)}</option>}
+                {Array.from({ length: 37 }, (_, i) => 330 + i * 30).filter(m => m > booking.startMin).map(m => <option key={m} value={m}>{minLabel(m)}</option>)}
+              </select>
+            </label>
+            <fieldset className={s.full}><legend>Appointment length</legend>
+              <div className={s.dayPick}>{[15, 30, 45, 60].map(m => <label key={m} data-on={booking.slotMin === m || undefined}><input type="radio" name="slot-length" checked={booking.slotMin === m} onChange={() => editBooking({ slotMin: m })} />{m === 60 ? '1 hour' : `${m} minutes`}</label>)}</div>
+            </fieldset>
+            <label className={s.full}><span>Time zone <em>the times above are in this zone</em></span>
+              <select value={booking.tz} onChange={(e) => editBooking({ tz: e.target.value })}>
+                {[...ZONES, ...[booking.tz, MY_TZ].filter((z, i, all) => z && !ZONES.some(k => k[0] === z) && all.indexOf(z) === i).map(z => [z, zoneName(z)])].map(([z, label]) => <option key={z} value={z}>{label}{z === MY_TZ ? ' (where you are now)' : ''}</option>)}
+              </select>
+            </label>
+            <label className={s.full}><span>Short note for visitors <em>optional</em></span><input type="text" maxLength={300} value={booking.intro} onChange={(e) => editBooking({ intro: e.target.value })} placeholder="A free 30-minute review of your coverage" /></label>
+            <p className={`${s.full} ${s.bookSummary}`} aria-live="polite">
+              {!booking.enabled ? 'Your booking page is off. Tick the box at the top to let people book.' : booking.days.length === 0 ? 'Choose at least one day.'
+                : `People can book ${booking.slotMin === 60 ? '1-hour' : `${booking.slotMin}-minute`} appointments ${daysText(booking.days)}, ${minLabel(booking.startMin)} to ${minLabel(booking.endMin)} ${zoneName(booking.tz)}. Times when you already have something on your calendar are not offered.`}
+            </p>
+            {bookingLive && booking.enabled ? (
               <div className={`${s.full} ${s.shareLink}`}><code>{typeof window !== 'undefined' ? window.location.origin : ''}{bookingPath}</code><button type="button" className="nxt-btn nxt-btn-sm" onClick={copyBooking}>{copied ? 'Copied' : 'Copy Link'}</button></div>
-            )}
+            ) : booking.enabled ? <p className={`${s.full} ${s.help}`}>Press Save and your link will show here.</p> : null}
           </form>
         )}
       </Modal>

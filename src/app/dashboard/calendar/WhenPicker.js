@@ -21,7 +21,11 @@ function lengthText(min) {
   return `${h} ${h === 1 ? 'hour' : 'hours'}${m ? ` ${m} minutes` : ''}`;
 }
 
-export default function WhenPicker({ allDay, start, end, onChange, onAllDay }) {
+const QUICK = [['09:00', '9 AM'], ['12:00', '12 PM'], ['15:00', '3 PM'], ['17:00', '5 PM']];
+
+// With `single`, it picks one moment (a due date and time): no length, no all-day. Only `start` is used.
+export default function WhenPicker({ allDay = false, start, end: endValue, onChange, onAllDay, single = false, legend = 'When', lead = '' }) {
+  const end = single ? start : endValue;
   const startDate = new Date(allDay ? `${start}T00:00` : start);
   const endDate = new Date(allDay ? `${end}T00:00` : end);
   const valid = !Number.isNaN(startDate.getTime()) && !Number.isNaN(endDate.getTime());
@@ -38,11 +42,13 @@ export default function WhenPicker({ allDay, start, end, onChange, onAllDay }) {
   const setDay = (value) => {
     if (!value) return;
     if (allDay) { const span = Math.max(0, Math.round((endDate - startDate) / 86400000)); const e = new Date(`${value}T00:00`); e.setDate(e.getDate() + span); onChange({ start: value, end: dateStr(e) }); return; }
-    const st = new Date(`${value}T${p2(startDate.getHours())}:${p2(startDate.getMinutes())}`);
+    const st = new Date(`${value}T${valid ? `${p2(startDate.getHours())}:${p2(startDate.getMinutes())}` : '09:00'}`);
+    if (single) { onChange({ start: stamp(st) }); return; }
     onChange({ start: stamp(st), end: stamp(new Date(st.getTime() + Math.max(15, minutes) * 60000)) });
   };
   const setTime = (hm) => {
     const st = new Date(`${day}T${hm}`);
+    if (single) { onChange({ start: stamp(st) }); return; }
     onChange({ start: stamp(st), end: stamp(new Date(st.getTime() + Math.max(15, minutes) * 60000)) });
   };
   const setLength = (min) => { setCustom(false); onChange({ start, end: stamp(new Date(startDate.getTime() + min * 60000)) }); };
@@ -52,11 +58,11 @@ export default function WhenPicker({ allDay, start, end, onChange, onAllDay }) {
 
   return (
     <fieldset className={s.when}>
-      <legend>When</legend>
+      <legend>{legend}</legend>
 
       <div className={s.days} role="group" aria-label="Day">
         {days.map(d => (
-          <button key={d.key} type="button" className={day === d.key ? s.dayOn : ''} aria-pressed={day === d.key} onClick={() => setDay(d.key)}>
+          <button key={d.key} type="button" className={valid && day === d.key ? s.dayOn : ''} aria-pressed={valid && day === d.key} onClick={() => setDay(d.key)}>
             <span>{d.top}</span><strong>{d.num}</strong><em>{d.month}</em>
           </button>
         ))}
@@ -66,7 +72,7 @@ export default function WhenPicker({ allDay, start, end, onChange, onAllDay }) {
         </label>
       </div>
 
-      <label className={s.allDay}><input type="checkbox" checked={allDay} onChange={(e) => onAllDay(e.target.checked)} /><span>All day</span></label>
+      {!single && <label className={s.allDay}><input type="checkbox" checked={allDay} onChange={(e) => onAllDay(e.target.checked)} /><span>All day</span></label>}
 
       {allDay ? (
         <label className={s.field}><span>Last day <em>same day if it is one day</em></span>
@@ -75,7 +81,7 @@ export default function WhenPicker({ allDay, start, end, onChange, onAllDay }) {
       ) : (
         <>
           <div className={s.row}>
-            <label className={s.field}><span>Starts at</span>
+            <label className={s.field}><span>{single ? 'Time' : 'Starts at'}</span>
               <select value={startHM} onChange={(e) => setTime(e.target.value)}>
                 {!onGrid && <option value={startHM}>{timeLabel(startDate.getHours(), startDate.getMinutes())}</option>}
                 {PARTS.map(([label, from, to]) => (
@@ -85,14 +91,22 @@ export default function WhenPicker({ allDay, start, end, onChange, onAllDay }) {
                 ))}
               </select>
             </label>
+            {single ? (
+              <div className={s.field}><span>Quick times</span>
+                <div className={s.lengths} role="group" aria-label="Quick times">
+                  {QUICK.map(([hm, label]) => <button key={hm} type="button" className={valid && startHM === hm ? s.lenOn : ''} aria-pressed={valid && startHM === hm} onClick={() => setTime(hm)}>{label}</button>)}
+                </div>
+              </div>
+            ) : (
             <div className={s.field}><span>How long</span>
               <div className={s.lengths} role="group" aria-label="How long">
                 {LENGTHS.map(([m, label]) => <button key={m} type="button" className={!showEnd && minutes === m ? s.lenOn : ''} aria-pressed={!showEnd && minutes === m} onClick={() => setLength(m)}>{label}</button>)}
                 <button type="button" className={showEnd ? s.lenOn : ''} aria-pressed={showEnd} onClick={() => setCustom(true)}>Other</button>
               </div>
             </div>
+            )}
           </div>
-          {showEnd && (
+          {showEnd && !single && (
             <label className={s.field}><span>Ends <em>pick the day and time</em></span>
               <input type="datetime-local" min={start} value={end} onChange={(e) => onChange({ start, end: e.target.value || end })} />
             </label>
@@ -100,7 +114,8 @@ export default function WhenPicker({ allDay, start, end, onChange, onAllDay }) {
         </>
       )}
 
-      {valid && (
+      {valid && single && <p className={s.summary} aria-live="polite">{lead}{startDate.toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' })} at {timeLabel(startDate.getHours(), startDate.getMinutes())}</p>}
+      {valid && !single && (
         <p className={s.summary} aria-live="polite">
           {allDay
             ? (start === end ? `${startDate.toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' })}, all day` : `${startDate.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' })} to ${endDate.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' })}, all day`)
