@@ -56,7 +56,7 @@ export async function getUploadUrl({ docType, fileName, contentType, size, targe
 
     // Validate size
     if (!size || size > MAX_FILE_SIZE) {
-      return { success: false, error: 'File too large. Maximum 10 MB.' };
+      return { success: false, error: 'File too large. Maximum 20 MB.' };
     }
     if (size < 1) {
       return { success: false, error: 'File is empty.' };

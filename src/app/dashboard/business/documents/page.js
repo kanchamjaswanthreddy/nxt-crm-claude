@@ -4,7 +4,7 @@ import React, { useState, useEffect, useCallback, useRef } from 'react';
 import StatTiles from '@/components/ui/StatTiles';
 import { useUser } from '@/context/UserContext';
 import { getUploadUrl, finalizeDocumentUpload, fetchDocuments, getDocumentViewUrl } from '@/app/actions/documents';
-import { DOCUMENTS_MANAGER_TYPES, TAX_FORM_TYPES, getDocTypeLabel, computeDocChecklist } from '@/lib/documentTypes';
+import { DOCUMENTS_MANAGER_TYPES, TAX_FORM_TYPES, BLANK_FORMS, getDocTypeLabel, computeDocChecklist } from '@/lib/documentTypes';
 import ck from './checklist.module.css';
 import Card from '@/components/ui/Card';
 import Button from '@/components/ui/Button';
@@ -236,7 +236,9 @@ export default function DocumentsManagerPage() {
             {checklist.items.map(item => (
               <li key={item.key} data-status={item.status}>
                 <span className={ck.mark} aria-hidden="true">{item.status === 'approved' ? '✓' : item.status === 'pending_review' ? '…' : ''}</span>
-                <span className={ck.text}><b>{item.label}</b><small>{item.description}</small></span>
+                <span className={ck.text}><b>{item.label}</b><small>{item.description}</small>
+                  {BLANK_FORMS[item.key] && item.status !== 'approved' && <a className={ck.form} href={BLANK_FORMS[item.key].url} download={BLANK_FORMS[item.key].fileName}>{BLANK_FORMS[item.key].label}<em>fill it in, sign it, then upload it here</em></a>}
+                </span>
                 <span className={ck.pill}>{CHECK_WORD[item.status]}</span>
                 {(item.status === 'missing' || item.status === 'rejected') ? (
                   <button type="button" className={ck.btn} onClick={() => openUploadFor(item.uploadType)}>Upload</button>
@@ -392,9 +394,13 @@ export default function DocumentsManagerPage() {
                     {DOC_TYPES.map(t => <option key={t.value} value={t.value}>{t.label}</option>)}
                   </select>
                 </label>
+                {BLANK_FORMS[uploadDocType] && (
+                  <p className={ck.formNote}>Do not have the form yet? <a href={BLANK_FORMS[uploadDocType].url} download={BLANK_FORMS[uploadDocType].fileName}>{BLANK_FORMS[uploadDocType].label}</a>, fill it in, sign it, then choose the finished file below.</p>
+                )}
+                {uploadDocType === 'government_id' && <p className={ck.formNote}>A driving license, passport or state ID. If it has two sides, upload the front and the back (one file with both, or one file each).</p>}
 
                 <label style={labelStyle}>
-                  File (PDF, JPG, PNG — max 10 MB)
+                  File (PDF, JPG or PNG, up to 20 MB)
                   <input type="file" accept=".pdf,.jpg,.jpeg,.png" onChange={handleFileChange} style={inputStyle} disabled={isUploading} />
                 </label>
               </div>

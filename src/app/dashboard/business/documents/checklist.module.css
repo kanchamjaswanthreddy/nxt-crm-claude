@@ -24,3 +24,9 @@
 .btn:hover { background: #1B2A4E; transform: translateY(-2px); }
 .btn:focus-visible { outline: 3px solid #E3A94A; outline-offset: 2px; }
 @media (max-width: 720px) { .list li { grid-template-columns: 30px 1fr auto; } .pill { grid-column: 2; justify-self: start; } .btn { grid-column: 3; grid-row: 1; padding: 0 16px; } .done { display: none; } .meter { align-items: flex-start; } }
+.form { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; margin-top: 6px; width: fit-content; font-size: 15px; font-weight: 600; color: var(--ink-gold, #8A5A0B); text-decoration: underline; text-underline-offset: 3px; }
+.form:hover { color: var(--brand-navy); }
+.form:focus-visible { outline: 3px solid #E3A94A; outline-offset: 2px; border-radius: 4px; }
+.form em { font-style: normal; font-weight: 400; font-size: 14px; color: var(--text-secondary); text-decoration: none; display: inline-block; }
+.formNote { margin: 0; padding: 10px 12px; border-radius: 12px; background: #FBF1DC; font-size: 14.5px; line-height: 1.45; color: #0C1022; }
+.formNote a { font-weight: 600; color: #8A5A0B; text-decoration: underline; text-underline-offset: 3px; }

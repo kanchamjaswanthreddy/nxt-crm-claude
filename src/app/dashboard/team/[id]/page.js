@@ -1074,7 +1074,7 @@ export default function AgentDetailPage() {
                 }}
               >
                 <option value="">Select document type...</option>
-                {Object.entries(DOCUMENT_TYPES).map(([key, dt]) => (
+                {Object.entries(DOCUMENT_TYPES).filter(([, dt]) => !dt.retired).map(([key, dt]) => (
                   <option key={key} value={key}>{dt.label}</option>
                 ))}
               </select>

@@ -46,10 +46,11 @@ export const DOCUMENT_TYPES = {
     accept: 'image/*,.pdf',
   },
 
-  // ── Tax forms ──
-  // w9 is above under onboarding-required since it's both
-
+  // ── Retired ──
+  // Driving licence front and back are no longer asked for separately: they fall under
+  // Government-Issued Photo ID. The entries stay so files already uploaded keep their names.
   driving_license_front: {
+    retired: true,
     label: 'Driving License (Front)',
     description: 'Front side of valid driving license',
     category: 'identification',
@@ -57,6 +58,7 @@ export const DOCUMENT_TYPES = {
     accept: 'image/*,.pdf',
   },
   driving_license_back: {
+    retired: true,
     label: 'Driving License (Back)',
     description: 'Back side of valid driving license',
     category: 'identification',
@@ -91,6 +93,9 @@ export const DOCUMENT_TYPES = {
 /** Legacy document types that should be hidden from filters (old data) */
 export const HIDDEN_DOC_TYPES = ['direct_deposit', 'ssn_card', 'driving_license'];
 
+/** Blank forms an agent can download, fill in, sign and upload. */
+export const BLANK_FORMS = { w9: { url: '/documents/W9.pdf', label: 'Download blank W-9', fileName: 'W-9 blank form.pdf' } };
+
 /** Label overrides for legacy/unlisted docType keys */
 const LEGACY_LABELS = {
   direct_deposit: 'Direct Deposit',
@@ -116,8 +121,6 @@ export const ONBOARDING_DOCUMENTS = [
 /** Document types available in the Documents Manager upload dropdown */
 export const DOCUMENTS_MANAGER_TYPES = [
   { value: 'government_id', label: DOCUMENT_TYPES.government_id.label },
-  { value: 'driving_license_front', label: DOCUMENT_TYPES.driving_license_front.label },
-  { value: 'driving_license_back', label: DOCUMENT_TYPES.driving_license_back.label },
   { value: 'w9', label: DOCUMENT_TYPES.w9.label },
   { value: 'voided_check', label: DOCUMENT_TYPES.voided_check.label },
   { value: 'eo_insurance', label: 'E&O Insurance' },
@@ -163,13 +166,11 @@ export function getW9Status(agent, docs) {
  * the Documents screen uses in its upload list.
  */
 export const ONBOARDING_CHECKLIST = [
-  { key: 'government_id', uploadType: 'government_id', aliases: [], signup: true },
+  { key: 'government_id', uploadType: 'government_id', aliases: ['driving_license', 'driving_license_front', 'driving_license_back'], signup: true },
   { key: 'w9', uploadType: 'w9', aliases: [], signup: true },
   { key: 'voided_check', uploadType: 'voided_check', aliases: ['direct_deposit'], signup: true },
   { key: 'eo_certificate', uploadType: 'eo_insurance', aliases: ['eo_insurance'], signup: true },
   { key: 'state_license', uploadType: 'state_license', aliases: [], signup: true },
-  { key: 'driving_license_front', uploadType: 'driving_license_front', aliases: ['driving_license'], signup: false },
-  { key: 'driving_license_back', uploadType: 'driving_license_back', aliases: ['driving_license'], signup: false },
   { key: 'anti_money_laundering', uploadType: 'anti_money_laundering', aliases: [], signup: false },
   { key: 'background_check', uploadType: 'background_check', aliases: [], signup: false },
 ];
