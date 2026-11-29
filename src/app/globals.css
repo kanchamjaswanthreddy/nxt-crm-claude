@@ -347,3 +347,17 @@ textarea:focus-visible {
   #main-content table[data-cards] tbody td[colspan] { display: block; text-align: center !important; }
   #main-content table[data-cards] tbody td > * { min-width: 0; }
 }
+
+/* ── Strong call-to-action pill, the same shape as the website's "Get started" button ── */
+.nxt-cta { display: inline-flex; align-items: center; gap: 12px; flex: none; height: 48px; padding: 0 6px 0 22px; border: 0; border-radius: 999px; background: #0C1022; color: #fff; font: inherit; font-size: 16px; font-weight: 700; letter-spacing: -0.01em; text-decoration: none; white-space: nowrap; cursor: pointer; box-shadow: 0 16px 30px -16px rgba(12, 16, 34, 0.8); transition: background-color 0.25s ease, transform 0.45s var(--ease-out-expo, ease), box-shadow 0.25s ease; }
+.nxt-cta::after { content: ""; flex: none; width: 36px; height: 36px; border-radius: 999px; background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%230c1022' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7 17 17 7M8 7h9v9'/%3E%3C/svg%3E") center / 16px no-repeat; transition: rotate 0.3s ease; }
+.nxt-cta:hover { background: #1B2A4E; color: #fff; transform: translateY(-2px); }
+.nxt-cta:hover::after { rotate: 45deg; }
+.nxt-cta:focus-visible { outline: 3px solid #E3A94A; outline-offset: 3px; }
+.nxt-cta[data-tone="gold"] { background: #E3A94A; color: #0C1022; box-shadow: 0 16px 30px -16px rgba(227, 169, 74, 0.9); }
+.nxt-cta[data-tone="gold"]:hover { background: #F0BC62; color: #0C1022; }
+.nxt-cta[data-tone="gold"]::after, .nxt-cta[data-tone="light"]::after { background-color: #0C1022; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23ffffff' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7 17 17 7M8 7h9v9'/%3E%3C/svg%3E"); }
+.nxt-cta[data-tone="light"] { background: #fff; color: #0C1022; }
+.nxt-cta[data-tone="light"]:hover { background: #F1EFEA; color: #0C1022; }
+@media (max-width: 640px) { .nxt-cta { height: 46px; font-size: 15px; padding-left: 18px; } .nxt-cta::after { width: 34px; height: 34px; } }
+@media (prefers-reduced-motion: reduce) { .nxt-cta, .nxt-cta::after { transition: none; } .nxt-cta:hover { transform: none; } }

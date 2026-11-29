@@ -7,6 +7,7 @@ import { fetchDashboardV2Data } from '@/app/actions/dashboard-v2';
 import { updateTaskStatus } from '@/app/actions/tasks';
 import Avatar from '@/components/Avatar';
 import InviteAgentModal from '@/components/InviteAgentModal';
+import { getOrCreateReferralCode } from '@/app/actions/agents';
 import FlyerCarousel from '@/components/FlyerCarousel';
 import TodaySchedule from '@/components/TodaySchedule';
 import OnboardingDocsCard, { OnboardingDocsPill } from '@/components/OnboardingDocsCard';
@@ -231,8 +232,15 @@ function PaymentNoticeBanner({ userProfile }) {
 function QuickActions({ isPrivileged, pendingApprovals, onInvite }) {
   const router = useRouter();
 
+  // "Get started" opens the sign-up page with this person's own link, so whoever joins lands on their team.
+  const [joinHref, setJoinHref] = useState('/join');
+  useEffect(() => {
+    let live = true;
+    getOrCreateReferralCode().then(r => { if (live && r?.success && r.referralCode) setJoinHref(`/join?ref=${encodeURIComponent(r.referralCode)}`); }).catch(() => {});
+    return () => { live = false; };
+  }, []);
+
   const adminActions = [
-    { label: 'Invite agent', icon: '+', action: onInvite },
     { label: 'Add deal', icon: '+', href: '/dashboard/deals/new' },
     { label: 'Add lead', icon: '+', href: '/dashboard/leads/new' },
     { label: 'Review approvals', icon: null, href: '/dashboard/admin/approvals', badge: pendingApprovals || 0 },
@@ -248,6 +256,8 @@ function QuickActions({ isPrivileged, pendingApprovals, onInvite }) {
 
   return (
     <div className={s.quickActions}>
+      <button type="button" className="nxt-cta" onClick={() => (isPrivileged ? onInvite() : router.push('/dashboard/recruitment'))}>Invite agent</button>
+      <a className="nxt-cta" data-tone="gold" href={joinHref} target="_blank" rel="noopener noreferrer">Get started</a>
       {actions.map(a => (
         <button key={a.label} className={s.quickPill} onClick={() => a.action ? a.action() : router.push(a.href)}>
           {a.icon && <span className={s.quickPillIcon}>{a.icon}</span>}

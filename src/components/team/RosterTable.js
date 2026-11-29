@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useCallback, useRef, useEffect, useMemo } from 'react';
+import { createPortal } from 'react-dom';
 import { useRouter, useSearchParams, usePathname } from 'next/navigation';
 import Avatar from '@/components/Avatar';
 import Button from '@/components/ui/Button';
@@ -68,18 +69,33 @@ function RowMenu({ agent, userProfile, onRefresh, onToast, agents }) {
   const [levelOpen, setLevelOpen] = useState(false);
   const [confirmState, setConfirmState] = useState({ open: false, title: '', message: '', onConfirm: null, variant: 'danger' });
   const ref = useRef(null);
+  const menuRef = useRef(null);
+  const [place, setPlace] = useState(null);
 
-  // Close on outside click
+  // The menu is drawn on top of the whole page (not inside the table, which would cut it off).
+  // It opens below the button, or above it when there is more room there, and scrolls if it is still too tall.
+  const locate = (extraRows = 0) => {
+    const r = ref.current?.getBoundingClientRect(); if (!r) return;
+    const need = 250 + extraRows * 38;
+    const below = window.innerHeight - r.bottom - 12; const above = r.top - 12;
+    const up = below < need && above > below;
+    setPlace({ right: Math.max(8, window.innerWidth - r.right), top: up ? undefined : r.bottom + 4, bottom: up ? window.innerHeight - r.top + 4 : undefined, maxHeight: Math.max(140, up ? above : below) });
+  };
+  const toggle = () => { if (!open) locate(); setLevelOpen(false); setOpen(v => !v); };
+  const toggleLevels = () => { locate(levelOpen ? 0 : AGENT_LEVELS.length); setLevelOpen(v => !v); };
+
+  // Close on outside click, Escape, or when the page behind is scrolled or resized
   useEffect(() => {
     if (!open) return;
-    const handler = (e) => {
-      if (ref.current && !ref.current.contains(e.target)) {
-        setOpen(false);
-        setLevelOpen(false);
-      }
-    };
+    const inside = (e) => (ref.current && ref.current.contains(e.target)) || (menuRef.current && menuRef.current.contains(e.target));
+    const close = () => { setOpen(false); setLevelOpen(false); };
+    const handler = (e) => { if (!inside(e)) close(); };
+    const onKey = (e) => { if (e.key === 'Escape') { close(); ref.current?.querySelector('button')?.focus(); } };
+    document.addEventListener('keydown', onKey);
+    window.addEventListener('scroll', handler, true);
+    window.addEventListener('resize', close);
     document.addEventListener('mousedown', handler);
-    return () => document.removeEventListener('mousedown', handler);
+    return () => { document.removeEventListener('mousedown', handler); document.removeEventListener('keydown', onKey); window.removeEventListener('scroll', handler, true); window.removeEventListener('resize', close); };
   }, [open]);
 
   const isAdmin = userProfile?.is_owner || ['admin', 'it_engineer'].includes(userProfile?.role);
@@ -133,7 +149,7 @@ function RowMenu({ agent, userProfile, onRefresh, onToast, agents }) {
     <div className={styles.menuAnchor} ref={ref}>
       <button
         className={styles.menuBtn}
-        onClick={() => setOpen(v => !v)}
+        onClick={toggle}
         aria-haspopup="true"
         aria-expanded={open}
         aria-label={`Actions for ${dn(agent)}`}
@@ -141,8 +157,8 @@ function RowMenu({ agent, userProfile, onRefresh, onToast, agents }) {
         ⋯
       </button>
 
-      {open && (
-        <div className={styles.menuDropdown} role="menu">
+      {open && place && createPortal(
+        <div className={styles.menuDropdown} role="menu" ref={menuRef} style={place}>
           <button className={styles.menuItem} role="menuitem" onClick={() => { setOpen(false); router.push(`/dashboard/team/${agent.id}`); }}>
             View profile
           </button>
@@ -158,7 +174,7 @@ function RowMenu({ agent, userProfile, onRefresh, onToast, agents }) {
 
               {/* Change level sub-menu */}
               <div style={{ position: 'relative' }}>
-                <button className={styles.menuItem} role="menuitem" onClick={() => setLevelOpen(v => !v)}>
+                <button className={styles.menuItem} role="menuitem" onClick={toggleLevels}>
                   Change level {levelOpen ? '▾' : '▸'}
                 </button>
                 {levelOpen && (
@@ -190,7 +206,8 @@ function RowMenu({ agent, userProfile, onRefresh, onToast, agents }) {
               </button>
             </>
           )}
-        </div>
+        </div>,
+        document.body
       )}
 
       <ConfirmDialog

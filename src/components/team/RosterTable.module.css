@@ -522,11 +522,12 @@
 }
 
 .menuDropdown {
-  position: absolute;
-  right: 0;
-  top: calc(100% + 4px);
-  z-index: 100;
-  min-width: 180px;
+  position: fixed;
+  z-index: 350;
+  min-width: 200px;
+  max-width: calc(100vw - 16px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
   background: var(--card-bg, #fff);
   border: 1px solid var(--border-color);
   border-radius: 10px;

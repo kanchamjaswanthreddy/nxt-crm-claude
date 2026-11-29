@@ -182,6 +182,10 @@ export default function RecruitmentPage() {
             <div><dt>Joined this month</dt><dd><CountUp value={myMonth} /></dd></div>
             <div><dt>Your rank</dt><dd>{myRank ? <>#{myRank}<small> of {board.length}</small></> : <small>Not on the board yet</small>}</dd></div>
           </dl>
+          <div className={s.heroCta}>
+            <a className="nxt-cta" data-tone="gold" href={inviteLink || '/join'} target="_blank" rel="noopener noreferrer">Get started</a>
+            <span>Opens your sign-up page. Anyone who joins there is added to your team.</span>
+          </div>
         </div>
 
         <div className={s.ringWrap} role="img" aria-label={nextM ? `${myCount} of ${nextM.at} toward ${nextM.name}` : `${myCount} recruits`}>

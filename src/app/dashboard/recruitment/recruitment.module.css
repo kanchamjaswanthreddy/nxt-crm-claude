@@ -142,3 +142,6 @@
   .linkRow > :global(.nxt-btn) { flex: 1; }
 }
 @media (prefers-reduced-motion: reduce) { .ringFill, .weekBar i, .box, .qa svg { transition: none; } .dots i, .bar i, .mileNext > span { animation: none; } }
+
+.heroCta { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; margin-top: 22px; }
+.heroCta span { font-size: 14.5px; color: rgba(255, 255, 255, .78); max-width: 34ch; line-height: 1.4; }
