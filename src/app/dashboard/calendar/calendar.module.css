@@ -139,3 +139,5 @@ span.chip { cursor: default; border-style: dashed; }
 
 .faces { display: flex; flex-wrap: wrap; gap: 6px 14px; }
 .faces span { display: inline-flex; align-items: center; gap: 6px; }
+
+.clashText { flex: 1 1 260px; font-size: 14px; font-weight: 500; color: #912018; }

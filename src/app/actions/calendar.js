@@ -3,6 +3,7 @@
 import { getAdminApp } from '@/lib/firebase/adminApp';
 import { requireUser, isTeamLeader } from '@/lib/serverAuth';
 import { occurrences, safeTz, REPEAT_FREQS } from '@/lib/calendarTime';
+import { getDisplayName } from '@/lib/constants';
 
 // Shared calendar. Events live in `calendarEvents` and are only ever read or written here, on the server.
 //   scope 'agency'  : everyone in the agency sees it (owners and admins create these)
@@ -147,9 +148,22 @@ export async function saveCalendarEvent(input) {
     // Invitees must be real people in this agency.
     let attendeeIds = Array.isArray(input?.attendeeIds) ? [...new Set(input.attendeeIds.map(String))].filter(x => x !== caller.uid).slice(0, 100) : [];
     if (scope !== 'private' || type === 'personal') attendeeIds = [];
+    const names = new Map();
     if (attendeeIds.length) {
-      const docs = await db.getAll(...attendeeIds.map(id => db.collection('agents').doc(id)));
-      attendeeIds = docs.filter(d => d.exists && d.data().agency_id === caller.agencyId).map(d => d.id);
+      const docs = (await db.getAll(...attendeeIds.map(id => db.collection('agents').doc(id)))).filter(d => d.exists && d.data().agency_id === caller.agencyId);
+      attendeeIds = docs.map(d => d.id);
+      docs.forEach(d => { const a = d.data(); names.set(d.id, text(getDisplayName(a) || 'A team member', 80)); });
+    }
+
+    // Do not let two meetings land on the same time by accident: say who is busy, and save only if the organiser insists.
+    if (!input?.allDay && !input?.allowClash) {
+      const map = await busyTimes(db, caller.agencyId, [caller.uid, ...attendeeIds], start, end, input?.id);
+      const clash = [...map].filter(([, list]) => list.length > 0).map(([uid]) => ({ id: uid, name: uid === caller.uid ? 'You' : names.get(uid) }));
+      if (clash.length) {
+        const who = clash.map(c => c.name);
+        const line = who.length === 1 ? (who[0] === 'You' ? 'You already have something' : `${who[0]} already has something`) : `${who.slice(0, -1).join(', ')} and ${who[who.length - 1]} already have something`;
+        return { success: false, clash, error: `${line} at that time.` };
+      }
     }
 
     // A linked lead, client or deal must exist in this agency.
@@ -257,24 +271,58 @@ export async function saveEventAttendance(id, occ, uids) {
   } catch (error) { return { success: false, error: error.message }; }
 }
 
+// Busy times for a set of people between two moments: Map(uid -> [[startMs, endMs], ...]).
+// A person is busy when they organise the event, are invited to it, or it is an agency event (everyone)
+// or a team event from someone above them. A "No" answer frees them. All-day events never block.
+// Only times leave this function, never what the event is.
+async function busyTimes(db, agencyId, ids, from, to, exceptId) {
+  const map = new Map(ids.map(id => [id, []]));
+  const snap = await db.collection('calendarEvents').where('agencyId', '==', agencyId).get();
+  let paths = null;
+  for (const d of snap.docs) {
+    if (exceptId && d.id === String(exceptId)) continue;
+    const ev = d.data(); if (ev.allDay) continue;
+    const occ = occurrences(ev, from, to).filter(o => o.start < to && o.end > from);
+    if (!occ.length) continue;
+    let who;
+    if (ev.scope === 'agency') who = ids;
+    else if (ev.scope === 'team') {
+      if (!paths) {
+        const docs = ids.length ? await db.getAll(...ids.map(id => db.collection('agents').doc(id))) : [];
+        paths = new Map(docs.map(x => [x.id, (x.exists && x.data().hierarchyPath) || '']));
+      }
+      who = ids.filter(u => u === ev.createdBy || (paths.get(u) || '').includes(`/${ev.createdBy}/`));
+    } else who = ids.filter(u => u === ev.createdBy || (ev.attendeeIds || []).includes(u));
+    who.filter(u => (ev.rsvp || {})[u] !== 'no').forEach(u => occ.forEach(o => map.get(u).push([o.start.getTime(), o.end.getTime()])));
+  }
+  return map;
+}
+
 /** Which of these people already have something on at that time. Returns ids only, never what the event is. */
 export async function fetchBusy(ids, startISO, endISO, exceptId) {
   let ctx;
   try { ctx = await loadCaller(); } catch { return { success: false, error: 'Unauthorized' }; }
   const start = validDate(startISO); const end = validDate(endISO);
-  const wanted = new Set((Array.isArray(ids) ? ids : []).map(String).slice(0, 200));
-  if (!start || !end || !wanted.size) return { success: true, busy: [] };
+  const wanted = [...new Set((Array.isArray(ids) ? ids : []).map(String))].slice(0, 200);
+  if (!start || !end || !wanted.length) return { success: true, busy: [] };
   try {
-    const snap = await ctx.db.collection('calendarEvents').where('agencyId', '==', ctx.caller.agencyId).get();
-    const busy = new Set();
-    snap.forEach(d => {
-      if (d.id === exceptId) return;
-      const ev = d.data(); if (ev.allDay) return;
-      const who = [ev.createdBy, ...(ev.attendeeIds || [])].filter(u => wanted.has(u) && (ev.rsvp || {})[u] !== 'no');
-      if (!who.length) return;
-      if (occurrences(ev, start, end).some(o => o.start < end && o.end > start)) who.forEach(u => busy.add(u));
-    });
-    return { success: true, busy: [...busy] };
+    const map = await busyTimes(ctx.db, ctx.caller.agencyId, wanted, start, end, exceptId);
+    return { success: true, busy: wanted.filter(u => map.get(u).length > 0) };
+  } catch (error) { return { success: false, error: error.message }; }
+}
+
+/** When these people (and the caller) are busy inside a short window, so the form can show free times. Times only. */
+export async function fetchFreeBusy(ids, fromISO, toISO, exceptId) {
+  let ctx;
+  try { ctx = await loadCaller(); } catch { return { success: false, error: 'Unauthorized' }; }
+  const from = validDate(fromISO); const to = validDate(toISO);
+  if (!from || !to || to <= from || to - from > 3 * 864e5) return { success: false, error: 'Bad date range.' };
+  const wanted = [...new Set([ctx.caller.uid, ...(Array.isArray(ids) ? ids : []).map(String)])].slice(0, 101);
+  try {
+    const map = await busyTimes(ctx.db, ctx.caller.agencyId, wanted, from, to, exceptId);
+    const busy = {};
+    map.forEach((list, uid) => { busy[uid] = list.sort((a, b) => a[0] - b[0]).map(([a, b]) => [new Date(a).toISOString(), new Date(b).toISOString()]); });
+    return { success: true, busy };
   } catch (error) { return { success: false, error: error.message }; }
 }
 

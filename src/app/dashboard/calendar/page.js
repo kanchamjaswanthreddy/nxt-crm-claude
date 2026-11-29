@@ -7,9 +7,10 @@ import SegTabs from '@/components/ui/SegTabs';
 import Modal from '@/components/ui/Modal';
 import Avatar from '@/components/Avatar';
 import WhenPicker from './WhenPicker';
+import Availability from './Availability';
 import { useToast } from '@/components/ui/Toast';
 import { getDisplayName } from '@/lib/constants';
-import { fetchCalendar, saveCalendarEvent, deleteCalendarEvent, respondToEvent, saveEventOutcome, saveEventAttendance, fetchBusy, searchRecords } from '@/app/actions/calendar';
+import { fetchCalendar, saveCalendarEvent, deleteCalendarEvent, respondToEvent, saveEventOutcome, saveEventAttendance, fetchBusy, fetchFreeBusy, searchRecords } from '@/app/actions/calendar';
 import { fetchBookingSettings, saveBookingSettings } from '@/app/actions/booking';
 import { createTask } from '@/app/actions/tasks';
 import { fetchAgentDirectory } from '@/app/actions/directory';
@@ -73,6 +74,8 @@ export default function CalendarPage() {
   const [data, setData] = useState({ events: [], tasks: [], dates: [], scopes: ['private'], me: '', isLeader: false });
   const [whose, setWhose] = useState('mine');          // 'mine' or 'team' (team heads)
   const [busy, setBusy] = useState([]);
+  const [avail, setAvail] = useState(null);           // busy times of the organiser and invited people on the chosen day
+  const [clash, setClash] = useState(null);           // the server said someone is busy: { sig, text }
   const [recType, setRecType] = useState('');
   const [recQuery, setRecQuery] = useState('');
   const [recRows, setRecRows] = useState([]);
@@ -127,7 +130,7 @@ export default function CalendarPage() {
     ? `${startOfWeek(cursor).toLocaleDateString([], { month: 'short', day: 'numeric' })} to ${addDays(startOfWeek(cursor), 6).toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' })}`
     : view === 'agenda' ? 'Next 60 days' : cursor.toLocaleDateString([], { month: 'long', year: 'numeric' });
 
-  const startNew = (day, preset) => { setConfirmDelete(false); setPeopleQuery(''); setRecType(preset?.related?.type || ''); setRecQuery(''); setRecRows([]); setBusy([]); setForm({ ...blankForm(day), ...(preset || {}) }); };
+  const startNew = (day, preset) => { setConfirmDelete(false); setPeopleQuery(''); setRecType(preset?.related?.type || ''); setRecQuery(''); setRecRows([]); setBusy([]); setAvail(null); setClash(null); setForm({ ...blankForm(day), ...(preset || {}) }); };
 
   // Arriving from a lead, client or deal page: open a new event already linked to that record.
   useEffect(() => {
@@ -152,6 +155,21 @@ export default function CalendarPage() {
     return () => clearTimeout(t);
   }, [form?.start, form?.end, form?.allDay, form?.scope, form?.type, form?.id, people]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Busy times on the chosen day for the organiser and the people invited, to show when everyone is free.
+  const invitedIds = form && form.scope === 'private' && form.type !== 'personal' ? form.attendeeIds : [];
+  const availDay = form && !form.allDay ? form.start.slice(0, 10) : '';
+  const availKey = `${availDay}|${form?.id || ''}|${invitedIds.join(',')}`;
+  useEffect(() => {
+    if (!availDay) return undefined;
+    const from = new Date(`${availDay}T00:00`); if (Number.isNaN(from.getTime())) return undefined;
+    const to = new Date(from.getFullYear(), from.getMonth(), from.getDate() + 1);
+    let live = true;
+    const t = setTimeout(() => { fetchFreeBusy(invitedIds, from.toISOString(), to.toISOString(), form?.id).then(r => { if (live && r.success) setAvail({ key: availKey, busy: r.busy }); }).catch(() => {}); }, 250);
+    return () => { live = false; clearTimeout(t); };
+  }, [availKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  const formSig = form ? `${form.start}|${form.end}|${form.attendeeIds.join(',')}` : '';
+  const clashNow = clash && clash.sig === formSig ? clash : null;
+
   // Search leads, clients or deals to link.
   useEffect(() => {
     if (!form || !recType) { setRecRows([]); return undefined; }
@@ -161,7 +179,7 @@ export default function CalendarPage() {
   const startEdit = (ev) => {
     // a repeating event is edited as a whole series, from its first date
     const a = new Date(ev.repeat ? ev.seriesStart : ev.start); const b = new Date(ev.repeat ? ev.seriesEnd : ev.end);
-    setOpen(null); setConfirmDelete(false); setPeopleQuery(''); setRecType(ev.related?.type || ''); setRecQuery(''); setBusy([]);
+    setOpen(null); setConfirmDelete(false); setPeopleQuery(''); setRecType(ev.related?.type || ''); setRecQuery(''); setBusy([]); setAvail(null); setClash(null);
     setForm({ id: ev.id, title: ev.title, type: ev.type, scope: ev.scope, allDay: ev.allDay, start: ev.allDay ? toDateInput(a) : toLocalInput(a), end: ev.allDay ? toDateInput(b) : toLocalInput(b), link: ev.link, location: ev.location, notes: ev.notes, attendeeIds: ev.attendeeIds || [], repeat: ev.repeat?.freq || '', until: ev.repeat?.until || '', related: ev.related || null });
   };
   const setAllDay = (on) => setForm(f => {
@@ -174,8 +192,9 @@ export default function CalendarPage() {
     const start = form.allDay ? new Date(`${form.start}T00:00`) : new Date(form.start);
     const end = form.allDay ? new Date(`${form.end}T23:59`) : new Date(form.end);
     setSaving(true);
-    const r = await saveCalendarEvent({ ...form, start: start.toISOString(), end: end.toISOString(), tz: MY_TZ, repeat: form.repeat ? { freq: form.repeat, until: form.until } : null }).catch(() => ({ success: false, error: 'Could not save the event.' }));
+    const r = await saveCalendarEvent({ ...form, start: start.toISOString(), end: end.toISOString(), tz: MY_TZ, repeat: form.repeat ? { freq: form.repeat, until: form.until } : null, allowClash: !!clashNow }).catch(() => ({ success: false, error: 'Could not save the event.' }));
     setSaving(false);
+    if (r.clash) { setClash({ sig: formSig, text: r.error }); return; }
     if (!r.success) { toast.error(r.error || 'Could not save the event.'); return; }
     toast.success(form.id ? 'Event updated' : 'Event added'); setForm(null); load();
   };
@@ -402,9 +421,10 @@ export default function CalendarPage() {
       <Modal isOpen={!!form} onClose={() => setForm(null)} title={form?.id ? 'Edit event' : 'New event'} size="lg"
         footer={form && (
           <div className={s.modalFoot}>
+            {clashNow && <span className={s.clashText} role="alert">{clashNow.text} Pick a free time above, or book it anyway.</span>}
             <span className={s.spacer} />
             <button type="button" className="nxt-btn" onClick={() => setForm(null)}>Cancel</button>
-            <button type="submit" form="calendar-event-form" className="nxt-btn nxt-btn-primary" disabled={saving}>{saving ? 'Saving…' : form.id ? 'Save Changes' : 'Add Event'}</button>
+            <button type="submit" form="calendar-event-form" className="nxt-btn nxt-btn-primary" disabled={saving}>{saving ? 'Saving…' : clashNow ? 'Book Anyway' : form.id ? 'Save Changes' : 'Add Event'}</button>
           </div>
         )}>
         {form && (
@@ -416,13 +436,6 @@ export default function CalendarPage() {
             <label><span>Who sees it</span>
               <select value={form.scope} disabled={form.type === 'personal'} onChange={(e) => setForm({ ...form, scope: e.target.value })}>{data.scopes.slice().reverse().map(k => <option key={k} value={k}>{SCOPE_LABEL[k]}</option>)}</select>
             </label>
-            <WhenPicker allDay={form.allDay} start={form.start} end={form.end} onAllDay={setAllDay} onChange={({ start, end }) => setForm(f => ({ ...f, start, end }))} />
-            {!form.allDay && <>
-              <label><span>Repeats</span><select value={form.repeat} onChange={(e) => setForm({ ...form, repeat: e.target.value })}>{REPEATS.map(r => <option key={r.key} value={r.key}>{r.label}</option>)}</select></label>
-              <label><span>Until <em>up to 1 year</em></span><input type="date" disabled={!form.repeat} min={form.start.slice(0, 10)} value={form.until} onChange={(e) => setForm({ ...form, until: e.target.value })} /></label>
-            </>}
-            <label className={s.full}><span>Meeting link <em>optional</em></span><input type="url" value={form.link} onChange={(e) => setForm({ ...form, link: e.target.value })} placeholder="https://" /></label>
-            <label className={s.full}><span>Where <em>optional</em></span><input type="text" maxLength={200} value={form.location} onChange={(e) => setForm({ ...form, location: e.target.value })} placeholder="Office, or a client's address" /></label>
             {form.scope === 'private' && form.type !== 'personal' && (
               <fieldset className={s.full}>
                 <legend>Invite people <em>optional</em>{form.attendeeIds.length > 0 && <b> {form.attendeeIds.length} selected</b>}</legend>
@@ -435,6 +448,18 @@ export default function CalendarPage() {
                 </div>
               </fieldset>
             )}
+            <WhenPicker allDay={form.allDay} start={form.start} end={form.end} onAllDay={setAllDay} onChange={({ start, end }) => setForm(f => ({ ...f, start, end }))} />
+            {!form.allDay && data.me && (
+              <Availability start={form.start} end={form.end} busy={avail && avail.key === availKey ? avail.busy : null}
+                rows={[{ id: data.me, name: nameOf(data.me), label: 'You', photo: people.find(p => p.id === data.me)?.photo }, ...invitedIds.map(id => ({ id, name: nameOf(id), photo: people.find(p => p.id === id)?.photo }))]}
+                onPick={({ start, end }) => setForm(f => ({ ...f, start, end }))} />
+            )}
+            {!form.allDay && <>
+              <label><span>Repeats</span><select value={form.repeat} onChange={(e) => setForm({ ...form, repeat: e.target.value })}>{REPEATS.map(r => <option key={r.key} value={r.key}>{r.label}</option>)}</select></label>
+              <label><span>Until <em>up to 1 year</em></span><input type="date" disabled={!form.repeat} min={form.start.slice(0, 10)} value={form.until} onChange={(e) => setForm({ ...form, until: e.target.value })} /></label>
+            </>}
+            <label className={s.full}><span>Meeting link <em>optional</em></span><input type="url" value={form.link} onChange={(e) => setForm({ ...form, link: e.target.value })} placeholder="https://" /></label>
+            <label className={s.full}><span>Where <em>optional</em></span><input type="text" maxLength={200} value={form.location} onChange={(e) => setForm({ ...form, location: e.target.value })} placeholder="Office, or a client's address" /></label>
             {form.type !== 'personal' && (
               <fieldset className={s.full}>
                 <legend>Link to a lead, client or deal <em>optional</em></legend>
