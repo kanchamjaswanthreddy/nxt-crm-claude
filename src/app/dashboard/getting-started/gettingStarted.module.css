@@ -1,0 +1,101 @@
+/* Getting Started: where you stand, the four stages as a path, and steps you open and tick off. */
+.hero { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 20px 32px; align-items: center; padding: 28px 32px; margin-bottom: 18px; border-radius: 24px; background: #0C1022; color: #fff; position: relative; overflow: hidden; }
+.hero::after { content: ''; position: absolute; right: -90px; top: -120px; width: 380px; height: 380px; border-radius: 50%; background: radial-gradient(circle, rgba(227, 169, 74, .22), transparent 68%); pointer-events: none; }
+.heroMain { min-width: 0; position: relative; z-index: 1; }
+.kicker { margin: 0 0 8px; font-size: 14px; font-weight: 600; color: #F5D9A0; }
+.heroTitle { margin: 0 0 8px; font-size: clamp(26px, 3vw, 38px); font-weight: 700; line-height: 1.12; letter-spacing: -0.02em; color: #fff; }
+.heroText { margin: 0 0 20px; font-size: 16px; line-height: 1.5; color: rgba(255, 255, 255, .78); max-width: 56ch; }
+.nextCard { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; width: fit-content; max-width: 100%; padding: 14px 16px 14px 20px; border-radius: 18px; background: #fff; color: #0C1022; }
+.nextCard > div { display: flex; flex-direction: column; min-width: 0; }
+.nextCard span { font-size: 13px; font-weight: 600; color: #8A5A0B; }
+.nextCard strong { font-size: 18px; line-height: 1.25; }
+.nextCard em { font-style: normal; font-size: 13.5px; color: #5F5C56; }
+.ringWrap { position: relative; width: 148px; height: 148px; z-index: 1; }
+.ring { width: 100%; height: 100%; transform: rotate(-90deg); }
+.ringTrack { fill: none; stroke: rgba(255, 255, 255, .14); stroke-width: 10; }
+.ringFill { fill: none; stroke: #E3A94A; stroke-width: 10; stroke-linecap: round; transition: stroke-dashoffset 900ms cubic-bezier(.2, .8, .2, 1); }
+.ringText { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+.ringText strong { font-size: 32px; font-weight: 700; line-height: 1; }
+.ringText span { font-size: 13px; color: rgba(255, 255, 255, .7); }
+.profileRow { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding-top: 18px; border-top: 1px solid rgba(255, 255, 255, .14); position: relative; z-index: 1; }
+.profileRow > span { font-size: 13.5px; font-weight: 600; color: rgba(255, 255, 255, .7); margin-right: 4px; }
+.chip { display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px; border-radius: 999px; font-size: 13.5px; font-weight: 500; text-decoration: none; color: #0C1022; background: #F5D9A0; }
+.chip i { width: 10px; height: 10px; border-radius: 50%; border: 2px solid #8A5A0B; }
+.chip:hover { background: #fff; }
+.chipDone { background: rgba(255, 255, 255, .12); color: #fff; }
+.chipDone:hover { background: rgba(255, 255, 255, .2); }
+.chip:focus-visible, .stop:focus-visible, .stepHead:focus-visible, .week button:focus-visible { outline: 2px solid #E3A94A; outline-offset: 2px; }
+
+.path { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-bottom: 22px; }
+.stop { position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 14px 16px 18px; border: 1px solid #E7E3DA; border-radius: 18px; background: #fff; font: inherit; text-align: left; color: #0C1022; cursor: pointer; transition: transform 160ms ease, box-shadow 160ms ease; }
+.stop:hover { transform: translateY(-2px); box-shadow: 0 10px 24px rgba(12, 16, 34, .08); }
+.stopOn { border-color: #0C1022; box-shadow: inset 0 0 0 1px #0C1022; }
+.stopDot { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; background: #F1EFEA; color: #0C1022; font-size: 15px; font-weight: 700; }
+.stopOn .stopDot { background: #0C1022; color: #F5D9A0; }
+.stopDone .stopDot { background: #166534; color: #fff; }
+.stopText { display: flex; flex-direction: column; min-width: 0; }
+.stopText strong { font-size: 16px; }
+.stopText span { font-size: 13px; color: #5F5C56; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.stopCount { font-size: 13.5px; font-weight: 600; color: #5F5C56; }
+.stopBar { position: absolute; left: 16px; right: 16px; bottom: 8px; height: 4px; border-radius: 999px; background: #F1EFEA; overflow: hidden; }
+.stopBar i { display: block; height: 100%; border-radius: 999px; background: #E3A94A; transition: width 600ms ease; }
+.stopDone .stopBar i { background: #166534; }
+
+.cheer { position: relative; display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; padding: 14px 18px; margin-bottom: 18px; border-radius: 16px; background: #E8F3EA; color: #14532D; font-size: 15.5px; overflow: hidden; animation: rise 320ms ease both; }
+.confetti { position: absolute; inset: 0; pointer-events: none; }
+.confetti i { position: absolute; top: -10px; left: calc(6% + var(--i) * 6.6%); width: 7px; height: 12px; border-radius: 2px; background: #E3A94A; opacity: 0; animation: fall 1500ms ease-out calc(var(--i) * 70ms) both; }
+.confetti i:nth-child(3n) { background: #1B2A4E; }
+.confetti i:nth-child(3n + 1) { background: #166534; }
+@keyframes fall { 0% { transform: translateY(0) rotate(0); opacity: 1; } 100% { transform: translateY(90px) rotate(260deg); opacity: 0; } }
+@keyframes rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+
+.welcome { padding: 32px; border-radius: 22px; background: #fff; border: 1px solid #E7E3DA; }
+.kickerGold { margin: 0 0 8px; font-size: 14px; font-weight: 600; color: #8A5A0B; }
+.welcome h2, .week h2 { margin: 0 0 10px; font-size: 28px; font-weight: 700; letter-spacing: -0.02em; color: #0C1022; }
+.welcome > p { margin: 0 0 24px; font-size: 16.5px; line-height: 1.6; color: #5F5C56; max-width: 64ch; }
+.why { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-bottom: 22px; }
+.whyTile { display: flex; flex-direction: column; gap: 6px; padding: 18px; border-radius: 16px; background: #FBFAF7; border: 1px solid #E7E3DA; transition: transform 180ms ease, background 180ms ease, border-color 180ms ease; }
+.whyTile:hover { transform: translateY(-3px); background: #FBF1DC; border-color: #F5D9A0; }
+.whyTile svg { color: #8A5A0B; }
+.whyTile strong { font-size: 16.5px; color: #0C1022; }
+.whyTile span { font-size: 14.5px; line-height: 1.5; color: #5F5C56; }
+.welcome > .welcomeNote { margin: 0; font-size: 15px; font-style: italic; color: #5F5C56; }
+.week { margin-top: 18px; padding: 28px 32px; border-radius: 22px; background: #FBF1DC; }
+.week h2 { font-size: 22px; }
+.week > p { margin: 0 0 16px; font-size: 15px; color: #5F5C56; }
+.week ol { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; }
+.week button { display: flex; flex-direction: column; gap: 4px; width: 100%; height: 100%; padding: 14px; border: 0; border-radius: 14px; background: #fff; font: inherit; text-align: left; color: #0C1022; cursor: pointer; transition: transform 160ms ease, box-shadow 160ms ease; }
+.week button:hover { transform: translateY(-3px); box-shadow: 0 10px 22px rgba(138, 90, 11, .16); }
+.week button span { font-size: 13px; font-weight: 600; color: #8A5A0B; }
+.week button strong { font-size: 15.5px; line-height: 1.3; }
+.week button em { font-style: normal; font-size: 13.5px; line-height: 1.45; color: #5F5C56; }
+.begin { display: flex; justify-content: center; margin-top: 22px; }
+
+/* A step: a row to open, content inside, and a button to tick it off. */
+.step { border: 1px solid #E7E3DA; border-radius: 16px; background: #fff; margin-bottom: 10px; scroll-margin-top: 12px; transition: border-color 160ms ease, box-shadow 160ms ease; }
+.stepOpen { border-color: #0C1022; box-shadow: 0 12px 28px rgba(12, 16, 34, .07); }
+.stepDone { background: #FBFAF7; }
+.stepHead { display: flex; align-items: center; gap: 14px; width: 100%; padding: 14px 16px; border: 0; border-radius: 16px; background: transparent; font: inherit; text-align: left; color: #0C1022; cursor: pointer; }
+.stepNum { flex: none; width: 38px; height: 38px; border-radius: 12px; display: grid; place-items: center; background: #0C1022; color: #F5D9A0; font-size: 17px; font-weight: 700; }
+.stepDone .stepNum { background: #166534; color: #fff; }
+.stepTitle { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.stepTitle strong { font-size: 18px; line-height: 1.3; }
+.stepTitle span { font-size: 13.5px; color: #5F5C56; }
+.nextChip { flex: none; padding: 4px 12px; border-radius: 999px; background: #FBF1DC; color: #8A5A0B; font-size: 13px; font-weight: 600; }
+.chev { flex: none; color: #5F5C56; transition: transform 200ms ease; }
+.stepOpen .chev { transform: rotate(180deg); }
+.stepBody { padding: 4px 20px 18px 68px; animation: rise 240ms ease both; }
+.stepFoot { display: flex; align-items: center; gap: 12px; margin-top: 18px; padding-top: 16px; border-top: 1px solid #E7E3DA; }
+.autoNote { font-size: 14px; color: #166534; font-weight: 500; }
+
+@media (max-width: 1100px) { .path { grid-template-columns: repeat(2, minmax(0, 1fr)); } .week ol { grid-template-columns: repeat(2, minmax(0, 1fr)); } .why { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 640px) {
+  .hero { grid-template-columns: minmax(0, 1fr); padding: 22px 20px; }
+  .ringWrap { width: 112px; height: 112px; order: -1; }
+  .ringText strong { font-size: 24px; }
+  .path, .week ol, .why { grid-template-columns: minmax(0, 1fr); }
+  .welcome, .week { padding: 22px 18px; }
+  .stepBody { padding: 4px 16px 16px; }
+  .stepTitle strong { font-size: 16.5px; }
+}
+@media (prefers-reduced-motion: reduce) { .ringFill, .stopBar i, .chev, .stop, .whyTile, .week button { transition: none; } .cheer, .stepBody, .confetti i { animation: none; } .confetti { display: none; } }

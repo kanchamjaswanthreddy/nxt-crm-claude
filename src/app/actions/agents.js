@@ -913,3 +913,18 @@ export async function resolveReferralCode(code) {
     return { success: false, error: error.message };
   }
 }
+
+
+// ── Getting Started roadmap ────────────────────────────────────────────────
+const ROADMAP_STEPS = ['welcome-1', 'foundation-1', 'foundation-2', 'foundation-3', 'licensing-1', 'licensing-2', 'licensing-3', 'licensing-4', 'launch-1', 'launch-2', 'launch-3', 'launch-4', 'launch-5'];
+
+/** Save which roadmap steps the signed-in person has ticked off, on their own record, so it follows them between devices. */
+export async function saveRoadmapProgress(doneKeys) {
+  let caller;
+  try { caller = await requireUser(); } catch { return { success: false, error: 'Unauthorized' }; }
+  const done = [...new Set(Array.isArray(doneKeys) ? doneKeys : [])].filter(k => ROADMAP_STEPS.includes(k));
+  try {
+    await getAdminApp().firestore().collection('agents').doc(caller.uid).update({ roadmap_done: done });
+    return { success: true, done };
+  } catch (error) { return { success: false, error: error.message }; }
+}

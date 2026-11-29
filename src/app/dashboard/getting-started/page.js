@@ -1,12 +1,12 @@
 "use client";
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo, useRef, useContext, createContext, useCallback } from 'react';
 import Card from '@/components/ui/Card';
 import Link from 'next/link';
 import { useUser } from '@/context/UserContext';
-import PageHeader from '@/components/ui/PageHeader';
 
-import SegTabs from '@/components/ui/SegTabs';
+import { saveRoadmapProgress } from '@/app/actions/agents';
+import g from './gettingStarted.module.css';
 /* ───── Reusable Primitives ───── */
 
 const Callout = ({ variant = 'note', children }) => {
@@ -47,125 +47,53 @@ const Expandable = ({ heading, children }) => (
   </details>
 );
 
-const StepCard = ({ num, title, children }) => (
-  <div style={{ display: 'flex', gap: 'var(--space-3)', marginBottom: 'var(--space-4)' }}>
-    <div style={{
-      width: '40px', height: '40px', borderRadius: '12px', flexShrink: 0,
-      background: 'linear-gradient(135deg, var(--brand-navy), #1a3d6e)',
-      color: 'var(--brand-gold)',
-      display: 'flex', alignItems: 'center', justifyContent: 'center',
-      fontSize: '18px', fontWeight: '800',
-    }}>{num}</div>
-    <div style={{ flex: 1 }}>
-      <h3 style={{ fontSize: 'var(--text-h2)', fontWeight: '700', color: 'var(--brand-navy)', marginBottom: '12px' }}>{title}</h3>
-      {children}
-    </div>
-  </div>
-);
+/* Everything the steps need to know: which stage is open, what is done, and how to change it. */
+const Roadmap = createContext(null);
+
+/* Time each step usually takes, shown on the step so people can plan. */
+const STEP_TIME = {
+  'foundation-1': '10 minutes', 'foundation-2': '2 minutes', 'foundation-3': '5 minutes',
+  'licensing-1': '15 minutes', 'licensing-2': '10 minutes', 'licensing-3': '20 to 40 hours of study', 'licensing-4': '30 minutes',
+  'launch-1': 'About 1 hour', 'launch-2': '15 minutes', 'launch-3': '15 minutes', 'launch-4': '30 minutes with your ED', 'launch-5': '30 minutes',
+};
+const STAGE_STEPS = { welcome: 1, foundation: 3, licensing: 4, launch: 5 };
+
+/* One step of the roadmap: a row you open to read, and tick off when it is finished. */
+const StepCard = ({ num, title, children }) => {
+  const r = useContext(Roadmap);
+  const id = `${r.stage}-${num}`;
+  const done = r.isDone(id);
+  const auto = r.auto[id];
+  const open = r.openId === id;
+  const isNext = r.nextId === id;
+  return (
+    <section className={`${g.step} ${done ? g.stepDone : ''} ${open ? g.stepOpen : ''}`} id={`step-${id}`}>
+      <button type="button" className={g.stepHead} aria-expanded={open} aria-controls={`body-${id}`} onClick={() => r.setOpenId(open ? '' : id)}>
+        <span className={g.stepNum} aria-hidden="true">{done ? <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12" /></svg> : num}</span>
+        <span className={g.stepTitle}>
+          <strong>{title}</strong>
+          <span>{done ? (auto ? 'Done, confirmed from your profile' : 'Done') : STEP_TIME[id]}</span>
+        </span>
+        {isNext && !done && <span className={g.nextChip}>Next up</span>}
+        <svg className={g.chev} width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9" /></svg>
+      </button>
+      {open && (
+        <div className={g.stepBody} id={`body-${id}`}>
+          {children}
+          <div className={g.stepFoot}>
+            {auto ? <span className={g.autoNote}>This step is confirmed automatically from your profile.</span>
+              : done ? <button type="button" className="nxt-btn nxt-btn-sm" onClick={() => r.toggle(id)}>Mark as not done</button>
+                : <button type="button" className="nxt-btn nxt-btn-primary" onClick={() => r.toggle(id)}>Mark this step done</button>}
+          </div>
+        </div>
+      )}
+    </section>
+  );
+};
 
 const Dot = () => (
   <span style={{ display: 'inline-block', width: '6px', height: '6px', borderRadius: '50%', backgroundColor: 'var(--brand-gold)', marginRight: '10px', verticalAlign: 'middle' }} />
 );
-
-/* ───── Onboarding Checklist Banner ───── */
-
-function SetupChecklist({ agentData }) {
-  const [dismissed, setDismissed] = useState(false);
-
-  useEffect(() => {
-    if (typeof window !== 'undefined') {
-      setDismissed(localStorage.getItem('nxt_getting_started_dismissed') === 'true');
-    }
-  }, []);
-
-  if (!agentData) return null;
-
-  const compliance = agentData.compliance || {};
-  const address = agentData.address || {};
-
-  const items = [
-    { label: 'Legal name on file', done: !!(agentData.first_name || agentData.full_name), link: '/dashboard/settings/profile' },
-    { label: 'Phone added', done: !!agentData.phone, link: '/dashboard/settings/profile' },
-    { label: 'Mailing address', done: !!address.line1, link: '/dashboard/settings/profile' },
-    { label: 'NPN entered', done: !!agentData.npn, link: '/dashboard/settings/profile' },
-    { label: 'Licensed states', done: agentData.licensedStates?.length > 0, link: '/dashboard/settings/profile' },
-    { label: 'E&O coverage', done: !!compliance.has_eo, link: '/dashboard/settings/profile' },
-    { label: 'AML training', done: !!compliance.aml_certified, link: '/dashboard/settings/profile' },
-  ];
-
-  const done = items.filter((i) => i.done).length;
-  const pct = Math.round((done / items.length) * 100);
-  const allDone = done === items.length;
-
-  if (allDone && dismissed) return null;
-
-  const handleDismiss = () => {
-    localStorage.setItem('nxt_getting_started_dismissed', 'true');
-    setDismissed(true);
-  };
-
-  return (
-    <div style={{
-      marginBottom: 'var(--space-4)', padding: 'var(--space-3)',
-      borderRadius: '16px',
-      background: allDone
-        ? 'linear-gradient(135deg, rgba(47,168,79,0.06), rgba(47,168,79,0.02))'
-        : 'linear-gradient(135deg, rgba(227, 169, 74,0.08), rgba(227, 169, 74,0.02))',
-      border: `1px solid ${allDone ? 'rgba(47,168,79,0.15)' : 'rgba(227, 169, 74,0.12)'}`,
-    }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px' }}>
-        <div>
-          <h3 style={{ fontSize: 'var(--text-body)', fontWeight: 700, color: 'var(--brand-navy)', margin: 0 }}>
-            {allDone ? 'All Set -- You\'re Ready' : 'Profile Completion'}
-          </h3>
-          <p style={{ fontSize: 'var(--text-caption)', color: 'var(--text-secondary)', margin: '4px 0 0' }}>
-            {allDone ? 'Every item is checked off. Time to start writing business.' : `${done} of ${items.length} done -- wrap these up to get fully operational.`}
-          </p>
-        </div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-          {allDone && (
-            <button className="nxt-btn nxt-btn-sm"
-              onClick={handleDismiss}
-            >
-              Dismiss
-            </button>
-          )}
-          <div style={{
-            width: '52px', height: '52px', borderRadius: '50%',
-            background: `conic-gradient(${allDone ? 'var(--status-success)' : 'var(--brand-gold)'} ${pct * 3.6}deg, rgba(0,0,0,0.06) 0deg)`,
-            display: 'flex', alignItems: 'center', justifyContent: 'center',
-          }}>
-            <div style={{
-              width: '40px', height: '40px', borderRadius: '50%', backgroundColor: '#fff',
-              display: 'flex', alignItems: 'center', justifyContent: 'center',
-              fontSize: 'var(--text-caption)', fontWeight: '800', color: allDone ? 'var(--status-success)' : 'var(--ink-gold)',
-            }}>{pct}%</div>
-          </div>
-        </div>
-      </div>
-
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
-        {items.map((item) => (
-          <Link key={item.label} href={item.link} style={{
-            display: 'inline-flex', alignItems: 'center', gap: '6px',
-            padding: '5px 12px', borderRadius: '999px',
-            fontSize: 'var(--text-caption)', fontWeight: 500,
-            color: item.done ? 'var(--status-success)' : 'var(--text-secondary)',
-            backgroundColor: item.done ? 'rgba(47,168,79,0.08)' : 'rgba(0,0,0,0.04)',
-            textDecoration: 'none', transition: 'opacity 0.15s',
-          }}>
-            {item.done ? (
-              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="var(--status-success)" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12" /></svg>
-            ) : (
-              <div style={{ width: '12px', height: '12px', borderRadius: '50%', border: '2px solid var(--border-color)' }} />
-            )}
-            {item.label}
-          </Link>
-        ))}
-      </div>
-    </div>
-  );
-}
 
 /* ───── Main Page ───── */
 
@@ -182,69 +110,217 @@ function scrollPageTop() {
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
+const STAGE_NOTE = {
+  welcome: 'Start here',
+  foundation: 'Set up your account',
+  licensing: 'Get your license',
+  launch: 'Get ready to write business',
+};
+const WHY = [
+  { title: 'Flexible schedule', desc: 'Dedicate as many or as few hours as you want — part-time, full-time, your call.', icon: 'M12 6v6l4 2M12 2a10 10 0 100 20 10 10 0 000-20z' },
+  { title: 'Industry-leading pay', desc: 'Earn commissions that genuinely reflect the effort you put in.', icon: 'M12 1v22M17 5H9.5a3.5 3.5 0 000 7h5a3.5 3.5 0 010 7H6' },
+  { title: 'Rapid momentum', desc: 'Battle-tested playbooks and accelerating growth working in your favor.', icon: 'M23 6l-9.5 9.5-5-5L1 18M17 6h6v6' },
+  { title: 'True ownership', desc: 'Start accumulating real equity from your very first day.', icon: 'M3 9l9-7 9 7v11a2 2 0 01-2 2H5a2 2 0 01-2-2zM9 22V12h6v10' },
+  { title: 'Professional-grade resources', desc: 'Mentorship from seasoned leaders plus tools that actually move the needle.', icon: 'M2 3h6a4 4 0 014 4v14a3 3 0 00-3-3H2zM22 3h-6a4 4 0 00-4 4v14a3 3 0 013-3h7z' },
+  { title: 'Generational wealth', desc: 'Build something you can hand down to your family.', icon: 'M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2M9 11a4 4 0 100-8 4 4 0 000 8M23 21v-2a4 4 0 00-3-3.87M16 3.13a4 4 0 010 7.75' },
+];
+const FIRST_WEEK = [
+  { day: 'Day 1', title: 'Set up your profile', text: 'Legal name exactly as on your ID, phone, address and banking details.', stage: 'foundation' },
+  { day: 'Day 2', title: 'Check your state\u2019s rules', text: 'Course hours, fingerprinting and fees differ from state to state.', stage: 'licensing' },
+  { day: 'Days 3 to 5', title: 'Start your exam prep', text: 'Enroll with ExamFX and put your first study hours in.', stage: 'licensing' },
+  { day: 'Day 6', title: 'Meet your manager', text: 'Talk through your plan and which carriers suit your area.', stage: 'launch' },
+  { day: 'Day 7', title: 'Line up your documents', text: 'AML certificate and E&O cover, saved as PDFs and ready to upload.', stage: 'launch' },
+];
+
 export default function GettingStartedPage() {
   const [tab, setTab] = useState('welcome');
   const { userProfile } = useUser();
   const agentData = userProfile || null;
+  const uid = agentData?.uid || '';
 
   const tabIdx = TABS.findIndex((t) => t.key === tab);
 
+  // ── Progress ────────────────────────────────────────────────────────────
+  // Steps the person ticked themselves (saved on their record), plus steps the profile already proves.
+  const [manual, setManual] = useState(null);
+  const [openId, setOpenId] = useState('');
+  const [cheer, setCheer] = useState('');
+  // Bring a step into view once it has opened.
+  const showStep = (id) => setTimeout(() => document.getElementById(`step-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 140);
+  const started = useRef(false);
+
+  const auto = useMemo(() => {
+    const a = agentData || {}; const address = a.address || {}; const compliance = a.compliance || {};
+    const licensed = a.licensedStates?.length > 0;
+    return {
+      'foundation-1': !!((a.first_name || a.full_name) && a.phone && address.line1),
+      'licensing-1': !!licensed, 'licensing-2': !!licensed, 'licensing-3': !!licensed, 'licensing-4': !!(licensed && a.npn),
+      'launch-1': !!compliance.aml_certified, 'launch-2': !!compliance.has_eo,
+    };
+  }, [agentData]);
+
+  const allIds = useMemo(() => Object.entries(STAGE_STEPS).flatMap(([stage, n]) => Array.from({ length: n }, (_, i) => `${stage}-${i + 1}`)), []);
+  const isDone = useCallback((id) => !!auto[id] || !!manual?.has(id), [auto, manual]);
+  const doneCount = allIds.filter(isDone).length;
+  const pct = Math.round((doneCount / allIds.length) * 100);
+  const nextId = allIds.find(id => !isDone(id)) || '';
+  const stageDone = (stage) => Array.from({ length: STAGE_STEPS[stage] }, (_, i) => `${stage}-${i + 1}`).filter(isDone).length;
+
+  useEffect(() => {
+    if (!uid || manual !== null) return;
+    let saved = Array.isArray(agentData?.roadmap_done) ? agentData.roadmap_done : null;
+    if (!saved) { try { saved = JSON.parse(localStorage.getItem(`nxt_roadmap_${uid}`) || '[]'); } catch { saved = []; } }
+    setManual(new Set(saved));
+  }, [uid, agentData, manual]);
+
+  // Open where the person left off, once, when their progress has loaded.
+  useEffect(() => {
+    if (manual === null || started.current) return;
+    started.current = true;
+    if (!nextId) { setTab('launch'); return; }
+    const stage = nextId.split('-')[0];
+    setTab(stage); setOpenId(nextId);
+  }, [manual, nextId]);
+
+  const persist = (set) => {
+    const list = [...set];
+    try { localStorage.setItem(`nxt_roadmap_${uid}`, JSON.stringify(list)); } catch { /* private mode */ }
+    saveRoadmapProgress(list).catch(() => {});
+  };
+  const toggle = (id) => {
+    const next = new Set(manual || []);
+    const marking = !next.has(id);
+    if (marking) next.add(id); else next.delete(id);
+    setManual(next); persist(next);
+    if (!marking) return;
+    const stage = id.split('-')[0];
+    const stageIds = Array.from({ length: STAGE_STEPS[stage] }, (_, i) => `${stage}-${i + 1}`);
+    const doneNow = (x) => !!auto[x] || next.has(x);
+    if (stageIds.every(doneNow)) { setCheer(stage); setTimeout(() => setCheer(''), 6000); }
+    const following = allIds.find(x => !doneNow(x));
+    if (following && following.split('-')[0] === stage) { setOpenId(following); showStep(following); } else setOpenId('');
+  };
+  const goTo = (id) => {
+    const stage = id.split('-')[0];
+    setTab(stage); setOpenId(id);
+    if (stage === 'welcome') scrollPageTop(); else showStep(id);
+  };
+
+  const compliance = agentData?.compliance || {}; const address = agentData?.address || {};
+  const profileItems = agentData ? [
+    { label: 'Legal name', done: !!(agentData.first_name || agentData.full_name) },
+    { label: 'Phone', done: !!agentData.phone },
+    { label: 'Mailing address', done: !!address.line1 },
+    { label: 'NPN', done: !!agentData.npn },
+    { label: 'Licensed states', done: agentData.licensedStates?.length > 0 },
+    { label: 'E&O coverage', done: !!compliance.has_eo },
+    { label: 'AML training', done: !!compliance.aml_certified },
+  ] : [];
+  const firstName = agentData?.first_name || (agentData?.full_name || '').split(' ')[0] || '';
+  const nextTitle = { 'welcome-1': 'Read the welcome', 'foundation-1': 'Fill out your profile', 'foundation-2': 'Verify your eligibility', 'foundation-3': 'Your agent agreement', 'licensing-1': 'Research your state\u2019s rules', 'licensing-2': 'Enroll in pre-licensing education', 'licensing-3': 'Prepare for the exam', 'licensing-4': 'File your license application', 'launch-1': 'Finish AML certification', 'launch-2': 'Obtain E&O insurance', 'launch-3': 'Submit your required documents', 'launch-4': 'Select your carriers', 'launch-5': 'Submit carrier contracts' }[nextId];
+  const ring = 2 * Math.PI * 52;
+  const ctx = { stage: tab, isDone, auto, openId, setOpenId, toggle, nextId };
+
   return (
+    <Roadmap.Provider value={ctx}>
     <div style={{ paddingBottom: 'var(--space-6)' }}>
 
-      <SetupChecklist agentData={agentData} />
+      {/* Where you stand, and the one thing to do next */}
+      <header className={g.hero}>
+        <div className={g.heroMain}>
+          <p className={g.kicker}>Your roadmap</p>
+          <h1 data-plain className={g.heroTitle}>{nextId ? <>{firstName ? `${firstName}, you` : 'You'} are {pct}% of the way there</> : <>{firstName ? `${firstName}, you` : 'You'} have finished the roadmap</>}</h1>
+          <p className={g.heroText}>{nextId ? `${doneCount} of ${allIds.length} steps done. Everything you need is here, in the order you need it.` : 'Every step is ticked off. Time to start writing business.'}</p>
+          {nextId ? (
+            <div className={g.nextCard}>
+              <div><span>Next up</span><strong>{nextTitle}</strong><em>{STEP_TIME[nextId] || 'Two minutes'}</em></div>
+              <button type="button" className="nxt-btn nxt-btn-primary" onClick={() => goTo(nextId)}>Continue</button>
+            </div>
+          ) : (
+            <Link className="nxt-btn nxt-btn-primary" href="/dashboard">Go to your dashboard</Link>
+          )}
+        </div>
+        <div className={g.ringWrap} role="img" aria-label={`${pct} percent complete`}>
+          <svg viewBox="0 0 120 120" className={g.ring}>
+            <circle cx="60" cy="60" r="52" className={g.ringTrack} />
+            <circle cx="60" cy="60" r="52" className={g.ringFill} strokeDasharray={ring} strokeDashoffset={ring - (ring * pct) / 100} />
+          </svg>
+          <div className={g.ringText}><strong>{pct}%</strong><span>complete</span></div>
+        </div>
+        {profileItems.length > 0 && (
+          <div className={g.profileRow}>
+            <span>Profile</span>
+            {profileItems.map(item => (
+              <Link key={item.label} href="/dashboard/settings/profile" className={`${g.chip} ${item.done ? g.chipDone : ''}`}>
+                {item.done ? <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12" /></svg> : <i aria-hidden="true" />}
+                {item.label}{item.done ? '' : ': add'}
+              </Link>
+            ))}
+          </div>
+        )}
+      </header>
 
-      {/* Header + Horizontal Tabs */}
-      <div style={{ marginBottom: 'var(--space-4)' }}>
-        <PageHeader title="Your Roadmap" subtitle={`Everything you need, in the order you need it. Step ${tabIdx + 1} of ${TABS.length}.`} />
+      {/* The four stages as a path */}
+      <nav className={g.path} aria-label="Roadmap stages">
+        {TABS.map((t, i) => {
+          const d = stageDone(t.key); const total = STAGE_STEPS[t.key]; const complete = d === total;
+          return (
+            <button key={t.key} type="button" className={`${g.stop} ${tab === t.key ? g.stopOn : ''} ${complete ? g.stopDone : ''}`} aria-current={tab === t.key ? 'step' : undefined} onClick={() => setTab(t.key)}>
+              <span className={g.stopDot} aria-hidden="true">{complete ? <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12" /></svg> : i + 1}</span>
+              <span className={g.stopText}><strong>{t.label}</strong><span>{STAGE_NOTE[t.key]}</span></span>
+              <span className={g.stopCount}>{d}/{total}</span>
+              <span className={g.stopBar} aria-hidden="true"><i style={{ width: `${(d / total) * 100}%` }} /></span>
+            </button>
+          );
+        })}
+      </nav>
 
-        <SegTabs label="Roadmap steps" value={tab} onChange={setTab} tabs={TABS.map((t, i) => ({ key: t.key, label: `${i + 1}. ${t.label}` }))} />
-      </div>
+      {cheer && (
+        <div className={g.cheer} role="status">
+          <span className={g.confetti} aria-hidden="true">{Array.from({ length: 14 }, (_, i) => <i key={i} style={{ '--i': i }} />)}</span>
+          <strong>{TABS.find(t => t.key === cheer)?.label} complete.</strong> {cheer === 'launch' ? 'You are ready to write business.' : 'Nicely done. On to the next stage.'}
+          {cheer !== 'launch' && tabIdx < TABS.length - 1 && <button type="button" className="nxt-btn nxt-btn-sm" onClick={() => { const n = TABS[TABS.findIndex(t => t.key === cheer) + 1]; if (n) { setTab(n.key); setCheer(''); } }}>Next stage</button>}
+        </div>
+      )}
 
       {/* ────────── TAB: WELCOME ────────── */}
       {tab === 'welcome' && (
-        <div style={{
-          borderRadius: '20px', overflow: 'hidden',
-          background: 'linear-gradient(145deg, #0B1D3A 0%, #163A6A 100%)',
-          padding: '56px 48px', color: '#fff',
-          boxShadow: '0 24px 48px rgba(11,29,58,0.18)',
-        }}>
-          <p style={{ fontSize: 'var(--text-caption)', textTransform: 'uppercase', letterSpacing: '2px', color: 'var(--brand-gold)', fontWeight: '700', marginBottom: '20px' }}>
-            Welcome to NXT
-          </p>
+        <div>
+          <section className={g.welcome}>
+            <p className={g.kickerGold}>Welcome to NXT</p>
+            <h2>You chose the right platform.</h2>
+            <p>NXT CRM powers modern, independent agencies. As an agent here, everything you build belongs to you — your client relationships, your book of business, your long-term equity — starting immediately.</p>
+            <div className={g.why}>
+              {WHY.map(w => (
+                <div key={w.title} className={g.whyTile}>
+                  <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={w.icon} /></svg>
+                  <strong>{w.title}</strong>
+                  <span>{w.desc}</span>
+                </div>
+              ))}
+            </div>
+            <p className={g.welcomeNote}>This is a genuine business, not a side hobby. The agents who thrive approach it with that mindset from the start.</p>
+          </section>
 
-          <h2 style={{ fontSize: '36px', fontWeight: '800', lineHeight: '1.2', marginBottom: '16px', letterSpacing: '-0.02em', color: '#fff' }}>
-            You chose the right platform.
-          </h2>
+          <section className={g.week}>
+            <h2>A good first week</h2>
+            <p>A suggested pace, not a rule. Tap a day to jump to that part of the roadmap.</p>
+            <ol>
+              {FIRST_WEEK.map(d => (
+                <li key={d.day}>
+                  <button type="button" onClick={() => { setTab(d.stage); scrollPageTop(); }}>
+                    <span>{d.day}</span><strong>{d.title}</strong><em>{d.text}</em>
+                  </button>
+                </li>
+              ))}
+            </ol>
+          </section>
 
-          <p style={{ fontSize: 'var(--text-body)', color: 'rgba(255,255,255,0.65)', maxWidth: '580px', lineHeight: '1.7', marginBottom: '48px' }}>
-            NXT CRM powers modern, independent agencies. As an agent here, everything you build belongs to you — your client relationships, your book of business, your long-term equity — starting immediately.
-          </p>
-
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '24px 32px', marginBottom: '48px' }}>
-            {[
-              { title: 'Flexible schedule', desc: 'Dedicate as many or as few hours as you want — part-time, full-time, your call.' },
-              { title: 'Industry-leading pay', desc: 'Earn commissions that genuinely reflect the effort you put in.' },
-              { title: 'Rapid momentum', desc: 'Battle-tested playbooks and accelerating growth working in your favor.' },
-              { title: 'True ownership', desc: 'Start accumulating real equity from your very first day.' },
-              { title: 'Professional-grade resources', desc: 'Mentorship from seasoned leaders plus tools that actually move the needle.' },
-              { title: 'Generational wealth', desc: 'Build something you can hand down to your family.' },
-            ].map((item) => (
-              <div key={item.title}>
-                <div style={{ width: '36px', height: '3px', backgroundColor: 'var(--brand-gold)', borderRadius: '2px', marginBottom: '14px' }} />
-                <h4 style={{ fontWeight: '700', fontSize: 'var(--text-secondary)', marginBottom: '6px', color: '#fff' }}>{item.title}</h4>
-                <p style={{ color: 'rgba(255,255,255,0.5)', fontSize: 'var(--text-caption)', lineHeight: '1.5' }}>{item.desc}</p>
-              </div>
-            ))}
+          <div className={g.begin}>
+            <button className="nxt-btn nxt-btn-primary" onClick={() => { if (!isDone('welcome-1')) toggle('welcome-1'); setTab('foundation'); setOpenId(allIds.find(id => id.startsWith('foundation') && !isDone(id)) || 'foundation-1'); scrollPageTop(); }}>
+              {isDone('welcome-1') ? 'Go to Foundation' : 'Begin Your Journey'}
+            </button>
           </div>
-
-          <p style={{ fontStyle: 'italic', color: 'rgba(255,255,255,0.4)', fontSize: 'var(--text-secondary)', marginBottom: '32px', maxWidth: '500px' }}>
-            This is a genuine business, not a side hobby. The agents who thrive approach it with that mindset from the start.
-          </p>
-
-          <button className="nxt-btn nxt-btn-primary" onClick={() => { setTab('foundation'); scrollPageTop(); }}>
-            Begin Your Journey
-          </button>
         </div>
       )}
 
@@ -811,6 +887,7 @@ export default function GettingStartedPage() {
         </button>
       </div>
     </div>
+    </Roadmap.Provider>
   );
 }
 

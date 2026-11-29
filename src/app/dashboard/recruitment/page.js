@@ -1,599 +1,358 @@
-"use client";
+'use client';
 
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import Link from 'next/link';
 import { useUser } from '@/context/UserContext';
 import { fetchRecruitmentLeaderboard } from '@/app/actions/leaderboard';
 import { getOrCreateReferralCode } from '@/app/actions/agents';
 import Avatar from '@/components/Avatar';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
-import EmptyState from '@/components/ui/EmptyState';
-
 import SegTabs from '@/components/ui/SegTabs';
-function formatDate(iso) {
-  if (!iso) return '';
-  return new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+import { useToast } from '@/components/ui/Toast';
+import s from './recruitment.module.css';
+
+// Team sizes worth celebrating on the way up.
+const MILESTONES = [
+  { at: 1, name: 'First recruit' },
+  { at: 3, name: 'Team of three' },
+  { at: 5, name: 'Team of five' },
+  { at: 10, name: 'Team of ten' },
+  { at: 25, name: '25 strong' },
+  { at: 50, name: '50 strong' },
+];
+
+// Small, doable actions for the week. Ticks are kept on this device and start fresh every Monday.
+const WEEKLY = [
+  'Send your link to three people who have asked what you do',
+  'Follow up with one person who said "not right now"',
+  'Ask one client or friend who they know that wants a change',
+  'Share one post about the work you do',
+  'Check in with someone on your team who is still setting up',
+];
+
+// Honest answers to the questions people ask before they join.
+const QUESTIONS = [
+  { q: '"I don’t have the time."', a: 'Most people start part-time around the job they already have. The first step is the licensing course, and you study for it at your own pace.' },
+  { q: '"I’m not a salesperson."', a: 'Most of the work is listening and explaining options clearly. There is training from day one, and a manager who works alongside you.' },
+  { q: '"What does it cost to start?"', a: 'There is a pre-licensing course, a state exam and license fee, and an NXT platform subscription. The amounts depend on your state, so offer to walk them through the exact numbers.' },
+  { q: '"How do I know this is real?"', a: 'You earn your own state insurance license and are appointed with the insurance carriers directly. Nothing can be sold without both.' },
+];
+
+const STATUS = {
+  active: { label: 'Active', tone: 'good' },
+  invited: { label: 'Invited', tone: 'wait' },
+  terminated: { label: 'Left', tone: 'off' },
+  suspended: { label: 'Paused', tone: 'off' },
+};
+const statusOf = (v) => STATUS[v] || { label: 'Getting set up', tone: 'wait' };
+
+function weekKey() {
+  const d = new Date(); const day = (d.getDay() + 6) % 7; d.setDate(d.getDate() - day);
+  return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
+}
+function ago(isoStr) {
+  if (!isoStr) return '';
+  const days = Math.floor((Date.now() - new Date(isoStr).getTime()) / 86400000);
+  if (days < 1) return 'today';
+  if (days === 1) return 'yesterday';
+  if (days < 30) return `${days} days ago`;
+  if (days < 60) return 'last month';
+  return new Date(isoStr).toLocaleDateString([], { month: 'short', year: 'numeric' });
 }
 
-const STATUS_DOT = { active: '#2FA84F', invited: '#E3A94A', pending_approval: '#E3A94A', pending_licensing: '#E3A94A' };
-
-// ── Podium Card ─────────────────────────────────────────────────────────────
-
-function PodiumCard({ recruiter, rank, total }) {
-  const isChamp = rank === 1;
-  const isSecond = rank === 2;
-
-  const avatarSize = isChamp ? 96 : 64;
-  const ringSize = avatarSize + 12;
-
-  const accentColor = isChamp ? '#E3A94A' : isSecond ? '#8C939A' : '#A0612B';
-  const accentLight = isChamp ? 'rgba(227, 169, 74,0.12)' : isSecond ? 'rgba(140,147,154,0.1)' : 'rgba(160,97,43,0.1)';
-
-  const pct = total > 0 ? Math.round((recruiter.recruitCount / total) * 100) : 0;
-
-  return (
-    <div style={{
-      display: 'flex', flexDirection: 'column', alignItems: 'center',
-      flex: isChamp ? '0 0 260px' : '0 0 200px',
-      maxWidth: isChamp ? '260px' : '200px',
-      zIndex: isChamp ? 2 : 1,
-    }}>
-      {/* Floating card */}
-      <div style={{
-        width: '100%',
-        background: isChamp
-          ? 'linear-gradient(165deg, #0B1D3A 0%, #132D54 50%, #0C1022 100%)'
-          : '#FFFFFF',
-        borderRadius: isChamp ? '28px' : '20px',
-        padding: isChamp ? '0 24px 28px' : '0 16px 20px',
-        textAlign: 'center',
-        position: 'relative',
-        overflow: 'visible',
-        boxShadow: isChamp
-          ? '0 24px 80px rgba(11,29,58,0.35), 0 0 0 1px rgba(227, 169, 74,0.15), inset 0 1px 0 rgba(255,255,255,0.05)'
-          : '0 8px 32px rgba(0,0,0,0.06), 0 0 0 1px rgba(0,0,0,0.04)',
-        transform: isChamp ? 'translateY(-16px)' : 'none',
-      }}>
-        {/* Decorative glow */}
-        {isChamp && (
-          <>
-            <div style={{
-              position: 'absolute', top: '-60px', left: '50%', transform: 'translateX(-50%)',
-              width: '200px', height: '120px',
-              background: 'radial-gradient(ellipse, rgba(227, 169, 74,0.2) 0%, transparent 70%)',
-              pointerEvents: 'none',
-            }} />
-            <div style={{
-              position: 'absolute', bottom: '-40px', left: '50%', transform: 'translateX(-50%)',
-              width: '160px', height: '80px',
-              background: 'radial-gradient(ellipse, rgba(227, 169, 74,0.08) 0%, transparent 70%)',
-              pointerEvents: 'none',
-            }} />
-          </>
-        )}
-
-        {/* Rank medallion — sits on top edge */}
-        <div style={{
-          display: 'flex', justifyContent: 'center',
-          marginTop: isChamp ? '-22px' : '-18px',
-          marginBottom: isChamp ? '16px' : '12px',
-          position: 'relative', zIndex: 3,
-        }}>
-          <div style={{
-            width: isChamp ? '44px' : '36px',
-            height: isChamp ? '44px' : '36px',
-            borderRadius: '50%',
-            background: isChamp
-              ? 'conic-gradient(from 0deg, #FFD700, #F0C040, #DAA520, #F0C040, #FFD700)'
-              : isSecond
-                ? 'conic-gradient(from 0deg, #D1D5DB, #5F5C56, #B0B5BC, #5F5C56, #D1D5DB)'
-                : 'conic-gradient(from 0deg, #CD7F32, #D4943C, #A0612B, #D4943C, #CD7F32)',
-            display: 'flex', alignItems: 'center', justifyContent: 'center',
-            boxShadow: isChamp
-              ? '0 4px 16px rgba(227, 169, 74,0.5), 0 0 0 3px rgba(227, 169, 74,0.15)'
-              : '0 2px 8px rgba(0,0,0,0.12)',
-          }}>
-            <span style={{
-              fontSize: isChamp ? '18px' : '15px',
-              fontWeight: '900',
-              color: isChamp ? '#5C4200' : '#fff',
-              textShadow: isChamp ? '0 1px 0 rgba(255,255,255,0.3)' : 'none',
-            }}>
-              {rank}
-            </span>
-          </div>
-        </div>
-
-        {/* Avatar with animated-feel ring */}
-        <div style={{ display: 'flex', justifyContent: 'center', marginBottom: '14px', position: 'relative' }}>
-          {/* Outer glow ring */}
-          {isChamp && (
-            <div style={{
-              position: 'absolute', top: '50%', left: '50%',
-              transform: 'translate(-50%, -50%)',
-              width: `${ringSize + 16}px`, height: `${ringSize + 16}px`,
-              borderRadius: '50%',
-              background: 'conic-gradient(from 0deg, transparent, rgba(227, 169, 74,0.15), transparent, rgba(227, 169, 74,0.1), transparent)',
-              animation: 'spin 6s linear infinite',
-            }} />
-          )}
-          <div style={{
-            width: `${ringSize}px`, height: `${ringSize}px`,
-            borderRadius: '50%',
-            padding: '3px',
-            background: isChamp
-              ? 'conic-gradient(from 0deg, #FFD700, #DAA520, #E3A94A, #DAA520, #FFD700)'
-              : `linear-gradient(135deg, ${accentColor}, ${accentColor}77)`,
-            boxShadow: isChamp
-              ? '0 0 24px rgba(227, 169, 74,0.3)'
-              : `0 0 12px ${accentColor}22`,
-            position: 'relative', zIndex: 1,
-          }}>
-            <div style={{
-              width: '100%', height: '100%', borderRadius: '50%',
-              background: isChamp ? '#0F2240' : '#fff',
-              padding: '3px',
-              display: 'flex', alignItems: 'center', justifyContent: 'center',
-            }}>
-              <Avatar name={recruiter.name} photoUrl={recruiter.photoUrl} size={avatarSize} />
-            </div>
-          </div>
-        </div>
-
-        {/* Name + ID */}
-        <p style={{
-          fontSize: isChamp ? '20px' : '14px', fontWeight: '700',
-          color: isChamp ? '#fff' : '#0C1022',
-          margin: '0 0 2px 0',
-          lineHeight: 1.3,
-          letterSpacing: isChamp ? '-0.3px' : '0',
-          wordBreak: 'break-word',
-        }}>
-          {recruiter.name}
-        </p>
-        {recruiter.nxtId && (
-          <p style={{
-            fontSize: '13px', margin: '0 0 16px 0', fontWeight: '500',
-            color: isChamp ? 'rgba(255,255,255,0.4)' : '#5F5C56',
-            letterSpacing: '0.5px',
-          }}>
-            {recruiter.nxtId}
-          </p>
-        )}
-
-        {/* Recruit count — big number */}
-        <div style={{ marginBottom: '8px' }}>
-          <span style={{
-            fontSize: isChamp ? '44px' : '30px',
-            fontWeight: '900',
-            color: isChamp ? '#E3A94A' : '#0C1022',
-            lineHeight: 1,
-            letterSpacing: '-1px',
-          }}>
-            {recruiter.recruitCount}
-          </span>
-        </div>
-        <p style={{
-          fontSize: '14px', fontWeight: '600', margin: '0 0 12px 0',
-          color: isChamp ? 'rgba(255,255,255,0.4)' : '#5F5C56',
-          textTransform: 'uppercase', letterSpacing: '1.5px',
-        }}>
-          Recruits
-        </p>
-
-        {/* Progress bar — share of total */}
-        <div style={{
-          width: '80%', margin: '0 auto 10px',
-          height: '4px', borderRadius: '2px',
-          background: isChamp ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.04)',
-          overflow: 'hidden',
-        }}>
-          <div style={{
-            height: '100%', borderRadius: '2px',
-            width: `${Math.max(pct, 5)}%`,
-            background: isChamp
-              ? 'linear-gradient(90deg, #E3A94A, #FFD700)'
-              : `linear-gradient(90deg, ${accentColor}88, ${accentColor})`,
-            transition: 'width 600ms ease',
-          }} />
-        </div>
-
-        {/* Active count */}
-        {recruiter.activeRecruits !== undefined && (
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px' }}>
-            <span style={{
-              width: '6px', height: '6px', borderRadius: '50%',
-              background: '#2FA84F',
-              boxShadow: '0 0 6px rgba(47,168,79,0.4)',
-            }} />
-            <span style={{
-              fontSize: '14px', fontWeight: '600',
-              color: isChamp ? '#4ADE80' : 'var(--status-success)',
-            }}>
-              {recruiter.activeRecruits} active
-            </span>
-          </div>
-        )}
-      </div>
-    </div>
-  );
+/** A number that counts up to its value when it first appears. */
+function CountUp({ value }) {
+  const [shown, setShown] = useState(0);
+  useEffect(() => {
+    if (typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) { setShown(value); return undefined; }
+    let frame; const start = performance.now(); const from = 0;
+    const tick = (now) => { const t = Math.min(1, (now - start) / 900); setShown(Math.round(from + (value - from) * (1 - Math.pow(1 - t, 3)))); if (t < 1) frame = requestAnimationFrame(tick); };
+    frame = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frame);
+  }, [value]);
+  return <>{shown}</>;
 }
 
-// ── Main Page ───────────────────────────────────────────────────────────────
-
-export default function RecruitmentLeaderboardPage() {
+export default function RecruitmentPage() {
   const { userProfile } = useUser();
+  const toast = useToast();
   const [data, setData] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
+  const [referralCode, setReferralCode] = useState(null);
   const [tab, setTab] = useState('allTime');
   const [expandedId, setExpandedId] = useState(null);
-  const [referralCode, setReferralCode] = useState(null);
-  const [copied, setCopied] = useState(false);
+  const [channel, setChannel] = useState('text');
+  const [message, setMessage] = useState('');
+  const [edited, setEdited] = useState(false);
+  const [ticks, setTicks] = useState([]);
+  const [perMonth, setPerMonth] = useState(2);
+  const [each, setEach] = useState(1);
+  const [openQ, setOpenQ] = useState(0);
+  const [origin, setOrigin] = useState('');
 
+  const uid = userProfile?.uid;
   const load = useCallback(async () => {
-    if (!userProfile?.uid) return;
+    if (!uid) return;
     setIsLoading(true);
-    const [res, refRes] = await Promise.all([
-      fetchRecruitmentLeaderboard(userProfile.uid),
-      getOrCreateReferralCode(userProfile.uid),
-    ]);
+    const [res, refRes] = await Promise.all([fetchRecruitmentLeaderboard(uid), getOrCreateReferralCode(uid)]);
     if (res.success) setData(res);
     if (refRes.success) setReferralCode(refRes.referralCode);
     setIsLoading(false);
-  }, [userProfile]);
-
-  // eslint-disable-next-line react-hooks/set-state-in-effect
+  }, [uid]);
   useEffect(() => { load(); }, [load]);
 
-  const BASE_URL = typeof window !== 'undefined' ? window.location.origin : '';
-  const inviteLink = referralCode ? `${BASE_URL}/join?ref=${referralCode}` : '';
+  useEffect(() => {
+    setOrigin(window.location.origin);
+    if (!uid) return;
+    try { setTicks(JSON.parse(localStorage.getItem(`nxt_recruit_week_${uid}_${weekKey()}`) || '[]')); } catch { setTicks([]); }
+  }, [uid]);
 
-  const handleCopy = () => {
-    navigator.clipboard.writeText(inviteLink);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
+  const inviteLink = referralCode ? `${origin}/join?ref=${referralCode}` : '';
+  const firstName = userProfile?.first_name || (userProfile?.full_name || '').split(' ')[0] || '';
+
+  const templates = useMemo(() => ({
+    text: `Hi! I’ve been working with NXT Financial Group, helping families with life insurance and retirement planning. They are bringing on new agents, with training and help getting licensed. You came to mind. Here is my link if you want a look: ${inviteLink}`,
+    email: `Hi,\n\nI wanted to share something I have been doing. I work with NXT Financial Group, helping families with life insurance and retirement planning.\n\nNXT is bringing on new agents. You get training, help with licensing, and a manager who works with you from the start. I thought it could suit you.\n\nIf you would like to look, this is my personal link:\n${inviteLink}\n\nHappy to answer any questions.\n\n${firstName}`,
+    social: `I help families protect what matters with NXT Financial Group. We are growing, and I am looking for people who want to learn the business, with training and licensing support. If that sounds interesting, message me or start here: ${inviteLink}`,
+  }), [inviteLink, firstName]);
+  useEffect(() => { if (!edited) setMessage(templates[channel]); }, [templates, channel, edited]);
+
+  const copy = async (text, what) => {
+    try { await navigator.clipboard.writeText(text); toast.success(`${what} copied`); } catch { toast.error('Could not copy. Select the text and copy it by hand.'); }
+  };
+  const toggleTick = (i) => {
+    const next = ticks.includes(i) ? ticks.filter(x => x !== i) : [...ticks, i];
+    setTicks(next);
+    try { localStorage.setItem(`nxt_recruit_week_${uid}_${weekKey()}`, JSON.stringify(next)); } catch { /* private mode */ }
+    if (next.length === WEEKLY.length && !ticks.includes(i)) toast.success('All five done this week');
   };
 
-  const handleEmailShare = () => {
-    const subject = encodeURIComponent('Join NXT Financial Group');
-    const body = encodeURIComponent(`Hey! I'd like to invite you to join NXT Financial Group. Use my personal link to get started:\n\n${inviteLink}\n\nLooking forward to having you on the team!`);
-    window.open(`mailto:?subject=${subject}&body=${body}`);
-  };
+  if (isLoading) return <LoadingSpinner label="Loading your team" />;
 
-  const list = tab === 'allTime' ? (data?.leaderboard || []) : (data?.monthlyLeaderboard || []);
-  const top3 = list.slice(0, 3);
-  const rest = list.slice(3);
-  const totalRecruits = list.reduce((s, r) => s + r.recruitCount, 0);
+  const board = data?.leaderboard || [];
+  const monthly = data?.monthlyLeaderboard || [];
+  const me = board.find(r => r.id === uid);
+  const myCount = me?.recruitCount || 0;
+  const myActive = me?.activeRecruits || 0;
+  const myMonth = monthly.find(r => r.id === uid)?.recruitCount || 0;
+  const myRank = me ? board.findIndex(r => r.id === uid) + 1 : 0;
+  const nextM = MILESTONES.find(m => m.at > myCount);
+  const toGo = nextM ? nextM.at - myCount : 0;
+  const pct = nextM ? Math.round((myCount / nextM.at) * 100) : 100;
+  const settingUp = (me?.recruits || []).filter(r => statusOf(r.status).tone === 'wait');
+  const ahead = myRank > 1 ? board[myRank - 2] : null;
+
+  const list = tab === 'allTime' ? board : monthly;
+  const top = list[0]?.recruitCount || 1;
+  const joins = board.flatMap(r => r.recruits.map(x => ({ ...x, by: r.name, byId: r.id }))).filter(x => x.joinedAt).sort((a, b) => b.joinedAt.localeCompare(a.joinedAt)).slice(0, 6);
+
+  // Growth picture: you bring in `perMonth` people a month for a year; each of them brings in `each` people a year,
+  // counted from the month they join. An illustration of how teams compound, not a forecast.
+  const direct = perMonth * 12;
+  const second = Math.round(perMonth * each * 5.5);
+  const teamSize = direct + second;
+  const dots = Math.min(teamSize, 120);
+  const directDots = Math.round((direct / teamSize) * dots);
+
+  const ring = 2 * Math.PI * 54;
+  const shareHref = {
+    text: `sms:?&body=${encodeURIComponent(message)}`,
+    email: `mailto:?subject=${encodeURIComponent('Something I thought you might like')}&body=${encodeURIComponent(message)}`,
+    social: `https://wa.me/?text=${encodeURIComponent(message)}`,
+  }[channel];
+  const shareLabel = { text: 'Open in Messages', email: 'Open in Email', social: 'Share on WhatsApp' }[channel];
 
   return (
-    <div>
-      {/* ── Hero Section ── */}
-      <div style={{
-        background: 'linear-gradient(160deg, #0B1D3A 0%, #132D54 40%, #1B2A4E 70%, #0C1022 100%)',
-        borderRadius: '24px',
-        padding: '40px 32px 48px',
-        marginBottom: '32px',
-        position: 'relative',
-        overflow: 'hidden',
-      }}>
-        {/* Decorative circles */}
-        <div style={{ position: 'absolute', top: '-30px', right: '-30px', width: '140px', height: '140px', borderRadius: '50%', background: 'rgba(227, 169, 74,0.06)', pointerEvents: 'none' }} />
-        <div style={{ position: 'absolute', bottom: '-20px', left: '60px', width: '80px', height: '80px', borderRadius: '50%', background: 'rgba(227, 169, 74,0.04)', pointerEvents: 'none' }} />
-        <div style={{ position: 'absolute', top: '20px', left: '-20px', width: '60px', height: '60px', borderRadius: '50%', background: 'rgba(47,168,79,0.05)', pointerEvents: 'none' }} />
-
-        {/* Trophy icon */}
-        <div style={{
-          width: '56px', height: '56px', borderRadius: '16px',
-          background: 'rgba(227, 169, 74,0.1)', border: '1px solid rgba(227, 169, 74,0.15)',
-          display: 'flex', alignItems: 'center', justifyContent: 'center',
-          marginBottom: '20px',
-        }}>
-          <svg width="28" height="28" viewBox="0 0 24 24" fill="none">
-            <path d="M6 2h12v6a6 6 0 01-12 0V2z" stroke="#E3A94A" strokeWidth="1.5" strokeLinecap="round"/>
-            <path d="M6 4H4a2 2 0 00-2 2v1a4 4 0 004 4" stroke="#E3A94A" strokeWidth="1.5" strokeLinecap="round"/>
-            <path d="M18 4h2a2 2 0 012 2v1a4 4 0 01-4 4" stroke="#E3A94A" strokeWidth="1.5" strokeLinecap="round"/>
-            <path d="M9 14v2a3 3 0 003 3v0a3 3 0 003-3v-2" stroke="#E3A94A" strokeWidth="1.5"/>
-            <rect x="7" y="19" width="10" height="2" rx="1" stroke="#E3A94A" strokeWidth="1.5"/>
-          </svg>
+    <div className={s.page}>
+      {/* Where you stand and what you are reaching for */}
+      <header className={s.hero}>
+        <div className={s.heroMain}>
+          <p className={s.kicker}>Build your team</p>
+          <h1 data-plain className={s.heroTitle}>
+            {myCount === 0 ? <>{firstName ? `${firstName}, your` : 'Your'} team starts with one conversation</>
+              : <>{firstName ? `${firstName}, your` : 'Your'} team is {myCount} strong</>}
+          </h1>
+          <p className={s.heroText}>
+            {myCount === 0 ? 'Share your link with one person today. Everyone on this board began with their first recruit.'
+              : nextM ? `${toGo} more ${toGo === 1 ? 'person' : 'people'} and you reach “${nextM.name}”.`
+                : 'You have passed every milestone on the board. Keep going.'}
+          </p>
+          <dl className={s.stats}>
+            <div><dt>Active</dt><dd><CountUp value={myActive} /></dd></div>
+            <div><dt>Joined this month</dt><dd><CountUp value={myMonth} /></dd></div>
+            <div><dt>Your rank</dt><dd>{myRank ? <>#{myRank}<small> of {board.length}</small></> : <small>Not on the board yet</small>}</dd></div>
+          </dl>
         </div>
 
-        <h1 data-plain style={{
-          fontSize: '32px', fontWeight: '800', color: '#fff',
-          margin: '0 0 8px 0', letterSpacing: '-0.5px', lineHeight: 1.2,
-        }}>
-          Recruitment Leaderboard
-        </h1>
-        <p style={{
-          fontSize: '17px', color: 'rgba(255,255,255,0.5)', margin: 0,
-          lineHeight: 1.6, maxWidth: '480px',
-        }}>
-          See who&apos;s building the strongest teams. Every recruit counts — keep climbing the ranks.
-        </p>
+        <div className={s.ringWrap} role="img" aria-label={nextM ? `${myCount} of ${nextM.at} toward ${nextM.name}` : `${myCount} recruits`}>
+          <svg viewBox="0 0 124 124" className={s.ring}>
+            <circle cx="62" cy="62" r="54" className={s.ringTrack} />
+            <circle cx="62" cy="62" r="54" className={s.ringFill} strokeDasharray={ring} strokeDashoffset={ring - (ring * pct) / 100} />
+          </svg>
+          <div className={s.ringText}><strong><CountUp value={myCount} /></strong><span>{nextM ? `of ${nextM.at}` : 'recruits'}</span></div>
+        </div>
 
-        {/* Quick stats row */}
-        {data && (
-          <div style={{
-            display: 'flex', gap: '32px', marginTop: '28px',
-            paddingTop: '20px',
-            borderTop: '1px solid rgba(255,255,255,0.06)',
-          }}>
-            {[
-              { value: data.totalAgents || 0, label: 'Total Team', color: '#E3A94A' },
-              { value: list.length, label: 'Recruiters', color: '#fff' },
-              { value: totalRecruits, label: tab === 'thisMonth' ? 'This Month' : 'Total Recruits', color: '#4ADE80' },
-            ].map((stat, i) => (
-              <div key={i}>
-                <p style={{ fontSize: '26px', fontWeight: '800', color: stat.color, margin: 0, lineHeight: 1 }}>
-                  {stat.value}
-                </p>
-                <p style={{ fontSize: '13px', color: 'rgba(255,255,255,0.35)', margin: '4px 0 0 0', textTransform: 'uppercase', letterSpacing: '1px', fontWeight: '600' }}>
-                  {stat.label}
-                </p>
+        <ol className={s.miles} aria-label="Milestones">
+          {MILESTONES.map(m => {
+            const earned = myCount >= m.at; const next = nextM?.at === m.at;
+            return (
+              <li key={m.at} className={`${earned ? s.mileOn : ''} ${next ? s.mileNext : ''}`}>
+                <span aria-hidden="true">{earned ? <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12" /></svg> : m.at}</span>
+                <em>{m.name}{earned ? <b className={s.sr}> (reached)</b> : next ? <b className={s.sr}> (next)</b> : null}</em>
+              </li>
+            );
+          })}
+        </ol>
+      </header>
+
+      {/* Share kit */}
+      {referralCode && (
+        <section className={s.card} aria-labelledby="share-h">
+          <div className={s.cardHead}>
+            <div><h2 id="share-h">Invite someone</h2><p>Anyone who joins through your link is added to your team automatically.</p></div>
+          </div>
+          <div className={s.linkRow}>
+            <code className={s.link}>{inviteLink}</code>
+            <button type="button" className="nxt-btn nxt-btn-primary" onClick={() => copy(inviteLink, 'Link')}>Copy link</button>
+            <a className="nxt-btn" href={inviteLink} target="_blank" rel="noopener noreferrer">Preview</a>
+          </div>
+          <div className={s.compose}>
+            <div className={s.composeTop}>
+              <SegTabs label="Message type" size="sm" value={channel} onChange={(v) => { setChannel(v); setEdited(false); }} tabs={[{ key: 'text', label: 'Text message' }, { key: 'email', label: 'Email' }, { key: 'social', label: 'Social post' }]} />
+              {edited && <button type="button" className={s.textBtn} onClick={() => setEdited(false)}>Reset wording</button>}
+            </div>
+            <textarea className={s.message} rows={channel === 'email' ? 9 : 4} value={message} onChange={(e) => { setMessage(e.target.value); setEdited(true); }} aria-label="Message to send" />
+            <div className="nxt-actions">
+              <button type="button" className="nxt-btn" onClick={() => copy(message, 'Message')}>Copy message</button>
+              <a className="nxt-btn nxt-btn-primary" href={shareHref} target={channel === 'social' ? '_blank' : undefined} rel="noopener noreferrer">{shareLabel}</a>
+            </div>
+          </div>
+        </section>
+      )}
+
+      <div className={s.two}>
+        {/* The people you brought in */}
+        <section className={s.card} aria-labelledby="people-h">
+          <div className={s.cardHead}><div><h2 id="people-h">Your people</h2><p>{myCount === 0 ? 'Nobody yet. Your first recruit will appear here.' : settingUp.length ? `${settingUp.length} still getting set up. A quick check-in helps them finish.` : 'Everyone you brought in is up and running.'}</p></div></div>
+          {me?.recruits?.length > 0 ? (
+            <ul className={s.people}>
+              {me.recruits.map(r => { const st = statusOf(r.status); return (
+                <li key={r.id}>
+                  <Link href={`/dashboard/team/${r.id}`} className={s.person}>
+                    <Avatar name={r.name} size={38} />
+                    <span className={s.personText}><strong>{r.name}</strong><span>Joined {ago(r.joinedAt)}</span></span>
+                    <span className={`${s.pill} ${s[st.tone]}`}>{st.label}</span>
+                  </Link>
+                </li>
+              ); })}
+            </ul>
+          ) : (
+            <div className={s.emptyBox}><strong>Start with one name.</strong><span>Think of someone who is good with people and wants more control over their time. Send them your link.</span></div>
+          )}
+        </section>
+
+        {/* Five small things this week */}
+        <section className={s.card} aria-labelledby="week-h">
+          <div className={s.cardHead}>
+            <div><h2 id="week-h">Five for this week</h2><p>Small steps that add up. They start fresh every Monday.</p></div>
+            <span className={s.count}>{ticks.length}/{WEEKLY.length}</span>
+          </div>
+          <div className={s.weekBar} aria-hidden="true"><i style={{ width: `${(ticks.length / WEEKLY.length) * 100}%` }} /></div>
+          <ul className={s.todo}>
+            {WEEKLY.map((t, i) => (
+              <li key={t}>
+                <label className={ticks.includes(i) ? s.todoDone : ''}>
+                  <input type="checkbox" checked={ticks.includes(i)} onChange={() => toggleTick(i)} />
+                  <span className={s.box} aria-hidden="true"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3.4" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12" /></svg></span>
+                  <span>{t}</span>
+                </label>
+              </li>
+            ))}
+          </ul>
+        </section>
+      </div>
+
+      {/* How a team compounds */}
+      <section className={`${s.card} ${s.grow}`} aria-labelledby="grow-h">
+        <div className={s.growControls}>
+          <h2 id="grow-h">See how a team grows</h2>
+          <p>Move the sliders. Each dot is one person on your team a year from now.</p>
+          <label className={s.slider}>
+            <span>People you bring in each month <strong>{perMonth}</strong></span>
+            <input type="range" min="1" max="6" value={perMonth} onChange={e => setPerMonth(+e.target.value)} />
+          </label>
+          <label className={s.slider}>
+            <span>People each of them brings in per year <strong>{each}</strong></span>
+            <input type="range" min="0" max="4" value={each} onChange={e => setEach(+e.target.value)} />
+          </label>
+          <p className={s.fine}>An illustration of how recruiting compounds, not a forecast or a promise.</p>
+        </div>
+        <div className={s.growOut} aria-live="polite">
+          <div className={s.growNum}><strong>{teamSize}</strong><span>people in 12 months</span></div>
+          <div className={s.legend}><span><i className={s.dotA} />{direct} you brought in</span><span><i className={s.dotB} />{second} they brought in</span></div>
+          <div className={s.dots} aria-hidden="true">
+            {Array.from({ length: dots }, (_, i) => <i key={i} className={i < directDots ? s.dotA : s.dotB} style={{ animationDelay: `${Math.min(i * 9, 700)}ms` }} />)}
+          </div>
+          {teamSize > dots && <p className={s.fine}>Showing {dots} of {teamSize}.</p>}
+        </div>
+      </section>
+
+      {/* Leaderboard */}
+      <section className={s.card} aria-labelledby="board-h">
+        <div className={s.cardHead}>
+          <div><h2 id="board-h">Leaderboard</h2><p>{ahead && tab === 'allTime' ? `${ahead.recruitCount - myCount + 1} more and you pass ${ahead.name.split(' ')[0]}.` : myRank === 1 && tab === 'allTime' ? 'You are in first place. Stay there.' : `${data?.totalAgents || 0} people in the agency, ${board.length} of them recruiting.`}</p></div>
+          <SegTabs label="Leaderboard period" size="sm" value={tab} onChange={setTab} tabs={[{ key: 'allTime', label: 'All time' }, { key: 'month', label: 'This month' }]} />
+        </div>
+        {list.length === 0 ? (
+          <div className={s.emptyBox}><strong>{tab === 'month' ? 'No one has recruited yet this month.' : 'The board is empty.'}</strong><span>The first recruit {tab === 'month' ? 'of the month ' : ''}takes the top spot. It could be yours.</span></div>
+        ) : (
+          <ol className={s.board}>
+            {list.map((r, i) => (
+              <li key={r.id} className={`${r.id === uid ? s.rowMe : ''} ${i < 3 ? s.rowTop : ''}`}>
+                <button type="button" className={s.row} aria-expanded={expandedId === r.id} onClick={() => setExpandedId(expandedId === r.id ? null : r.id)}>
+                  <span className={s.rank}>{i + 1}</span>
+                  <Avatar name={r.name} photoUrl={r.photoUrl} size={40} />
+                  <span className={s.rowName}><strong>{r.name}{r.id === uid && <em> You</em>}</strong><span className={s.bar}><i style={{ width: `${Math.max(6, (r.recruitCount / top) * 100)}%` }} /></span></span>
+                  <span className={s.rowCount}><strong>{r.recruitCount}</strong><span>{r.recruitCount === 1 ? 'recruit' : 'recruits'}</span></span>
+                </button>
+                {expandedId === r.id && (
+                  <ul className={s.rowMore}>
+                    {r.recruits.map(x => <li key={x.id}><span>{x.name}</span><span className={`${s.pill} ${s[statusOf(x.status).tone]}`}>{statusOf(x.status).label}</span><span className={s.muted}>{ago(x.joinedAt)}</span></li>)}
+                  </ul>
+                )}
+              </li>
+            ))}
+          </ol>
+        )}
+      </section>
+
+      <div className={s.two}>
+        {/* Recently joined */}
+        <section className={s.card} aria-labelledby="joins-h">
+          <div className={s.cardHead}><div><h2 id="joins-h">Recently joined</h2><p>New people across the agency.</p></div></div>
+          {joins.length ? (
+            <ul className={s.joins}>
+              {joins.map(j => <li key={j.id}><Avatar name={j.name} size={32} /><span><strong>{j.name}</strong> joined {j.byId === uid ? 'your' : `${j.by.split(' ')[0]}’s`} team</span><span className={s.muted}>{ago(j.joinedAt)}</span></li>)}
+            </ul>
+          ) : <div className={s.emptyBox}><span>New joiners will show here.</span></div>}
+        </section>
+
+        {/* What to say */}
+        <section className={s.card} aria-labelledby="say-h">
+          <div className={s.cardHead}><div><h2 id="say-h">When they ask</h2><p>Straight answers to the four questions you will hear most.</p></div></div>
+          <div className={s.qa}>
+            {QUESTIONS.map((item, i) => (
+              <div key={item.q} className={openQ === i ? s.qaOpen : ''}>
+                <button type="button" aria-expanded={openQ === i} onClick={() => setOpenQ(openQ === i ? -1 : i)}>
+                  <span>{item.q}</span>
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9" /></svg>
+                </button>
+                {openQ === i && <p>{item.a}</p>}
               </div>
             ))}
           </div>
-        )}
+        </section>
       </div>
-
-      {/* ── Your Invite Link ── */}
-      {referralCode && (
-        <div style={{
-          background: '#fff', borderRadius: '20px',
-          boxShadow: '0 4px 24px rgba(0,0,0,0.04), 0 0 0 1px rgba(0,0,0,0.03)',
-          padding: '24px 28px', marginBottom: '28px',
-        }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '16px' }}>
-            <div style={{
-              width: '36px', height: '36px', borderRadius: '10px',
-              background: 'rgba(227, 169, 74,0.1)', border: '1px solid rgba(227, 169, 74,0.15)',
-              display: 'flex', alignItems: 'center', justifyContent: 'center',
-            }}>
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#E3A94A" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
-                <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
-              </svg>
-            </div>
-            <div>
-              <h3 style={{ fontSize: '16px', fontWeight: '700', color: '#0C1022', margin: 0 }}>
-                Your Invite Link
-              </h3>
-              <p style={{ fontSize: '14px', color: 'var(--text-secondary)', margin: '2px 0 0' }}>
-                Share this link to recruit new agents — they&apos;ll be automatically linked to you
-              </p>
-            </div>
-          </div>
-
-          {/* Link display + copy */}
-          <div style={{
-            display: 'flex', gap: '8px', alignItems: 'stretch',
-            flexWrap: 'wrap',
-          }}>
-            <div style={{
-              flex: 1, minWidth: '200px',
-              background: '#F7F5F0', border: '1px solid #E7E3DA', borderRadius: '12px',
-              padding: '12px 16px', fontSize: '15px', color: '#374151',
-              fontFamily: 'monospace', wordBreak: 'break-all',
-              display: 'flex', alignItems: 'center',
-            }}>
-              {inviteLink}
-            </div>
-            <a className="nxt-btn"
-              href={inviteLink}
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
-                <polyline points="15 3 21 3 21 9" />
-                <line x1="10" y1="14" x2="21" y2="3" />
-              </svg>
-              Open Link
-            </a>
-            <button className="nxt-btn nxt-btn-primary"
-              onClick={handleCopy}
-             
-            >
-              {copied ? (
-                <>
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                    <polyline points="20 6 9 17 4 12" />
-                  </svg>
-                  Copied!
-                </>
-              ) : (
-                <>
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                    <rect x="9" y="9" width="13" height="13" rx="2" ry="2" />
-                    <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
-                  </svg>
-                  Copy Link
-                </>
-              )}
-            </button>
-            <button className="nxt-btn"
-              onClick={handleEmailShare}
-             
-            >
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z" />
-                <polyline points="22,6 12,13 2,6" />
-              </svg>
-              Email
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* ── Tab Toggle ── */}
-      <div style={{ marginBottom: '32px' }}>
-        <SegTabs label="Period" value={tab} onChange={setTab} tabs={[{ key: 'allTime', label: 'All Time' }, { key: 'thisMonth', label: 'This Month' }]} />
-      </div>
-
-      {isLoading ? (
-        <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', minHeight: '40vh' }}>
-          <LoadingSpinner label="Loading leaderboard..." />
-        </div>
-      ) : list.length === 0 ? (
-        <EmptyState
-          variant="minimal"
-          title={tab === 'thisMonth' ? 'No recruits this month yet' : 'No recruitment data yet'}
-        />
-      ) : (
-        <>
-          {/* ── Podium ── */}
-          <div style={{
-            display: 'flex', alignItems: 'flex-end', justifyContent: 'center',
-            gap: '16px', marginBottom: '40px', padding: '28px 16px 0',
-          }}>
-            {(top3.length >= 3 ? [top3[1], top3[0], top3[2]] : top3).map((recruiter, vi) => {
-              const rank = top3.length >= 3 ? [2, 1, 3][vi] : vi + 1;
-              return <PodiumCard key={recruiter.id} recruiter={recruiter} rank={rank} total={totalRecruits} />;
-            })}
-          </div>
-
-          {/* ── Full Ranking Table ── */}
-          {rest.length > 0 && (
-            <div style={{
-              background: '#fff', borderRadius: '20px',
-              boxShadow: '0 4px 24px rgba(0,0,0,0.04), 0 0 0 1px rgba(0,0,0,0.03)',
-              overflow: 'hidden', marginBottom: '24px',
-            }}>
-              <div style={{
-                padding: '20px 24px 12px',
-                borderBottom: '1px solid rgba(0,0,0,0.04)',
-              }}>
-                <h3 style={{ fontSize: '16px', fontWeight: '700', color: '#0C1022', margin: 0 }}>
-                  Full Rankings
-                </h3>
-              </div>
-              <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '16px' }}>
-                <thead>
-                  <tr style={{ borderBottom: '1px solid rgba(0,0,0,0.06)' }}>
-                    <th scope="col" style={{ padding: '12px 24px', textAlign: 'left', fontWeight: '600', color: 'var(--text-secondary)', fontSize: '13px', textTransform: 'uppercase', letterSpacing: '0.8px', width: '60px' }}>Rank</th>
-                    <th scope="col" style={{ padding: '12px 16px', textAlign: 'left', fontWeight: '600', color: 'var(--text-secondary)', fontSize: '13px', textTransform: 'uppercase', letterSpacing: '0.8px' }}>Agent</th>
-                    <th scope="col" style={{ padding: '12px 16px', textAlign: 'center', fontWeight: '600', color: 'var(--text-secondary)', fontSize: '13px', textTransform: 'uppercase', letterSpacing: '0.8px', width: '100px' }}>Recruits</th>
-                    <th scope="col" style={{ padding: '12px 16px', textAlign: 'center', fontWeight: '600', color: 'var(--text-secondary)', fontSize: '13px', textTransform: 'uppercase', letterSpacing: '0.8px', width: '100px' }}>Active</th>
-                    <th scope="col" style={{ padding: '12px 24px', width: '48px' }}></th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {rest.map((recruiter, i) => {
-                    const rank = i + 4;
-                    const isExpanded = expandedId === recruiter.id;
-                    return (
-                      <React.Fragment key={recruiter.id}>
-                        <tr
-                          style={{
-                            borderBottom: '1px solid rgba(0,0,0,0.03)',
-                            cursor: 'pointer',
-                            background: isExpanded ? '#FAFBFC' : 'transparent',
-                            transition: 'background 150ms ease',
-                          }}
-                          onClick={() => setExpandedId(isExpanded ? null : recruiter.id)}
-                          onMouseEnter={e => { if (!isExpanded) e.currentTarget.style.background = '#FAFBFC'; }}
-                          onMouseLeave={e => { if (!isExpanded) e.currentTarget.style.background = 'transparent'; }}
-                        >
-                          <td style={{ padding: '14px 24px' }}>
-                            <span style={{
-                              fontWeight: '700', color: '#D1D5DB', fontSize: '15px',
-                            }}>
-                              #{rank}
-                            </span>
-                          </td>
-                          <td style={{ padding: '14px 16px' }}>
-                            <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                              <Avatar name={recruiter.name} photoUrl={recruiter.photoUrl} size={36} />
-                              <div>
-                                <div style={{ fontWeight: '600', color: '#0C1022', fontSize: '16px' }}>{recruiter.name}</div>
-                                {recruiter.nxtId && (
-                                  <div style={{ fontSize: '13px', color: '#B0B5BC', marginTop: '1px' }}>{recruiter.nxtId}</div>
-                                )}
-                              </div>
-                            </div>
-                          </td>
-                          <td style={{ padding: '14px 16px', textAlign: 'center' }}>
-                            <span style={{
-                              fontWeight: '700', fontSize: '16px', color: '#0C1022',
-                              background: 'rgba(12, 16, 34,0.04)',
-                              padding: '4px 14px', borderRadius: '999px',
-                            }}>
-                              {recruiter.recruitCount}
-                            </span>
-                          </td>
-                          <td style={{ padding: '14px 16px', textAlign: 'center' }}>
-                            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '4px' }}>
-                              <span style={{ width: '6px', height: '6px', borderRadius: '50%', background: '#2FA84F' }} />
-                              <span style={{ fontWeight: '600', color: 'var(--status-success)', fontSize: '16px' }}>
-                                {recruiter.activeRecruits}
-                              </span>
-                            </div>
-                          </td>
-                          <td style={{ padding: '14px 24px', textAlign: 'center' }}>
-                            <span style={{
-                              display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
-                              width: '24px', height: '24px', borderRadius: '6px',
-                              background: isExpanded ? 'rgba(12, 16, 34,0.06)' : 'transparent',
-                              transition: 'all 200ms',
-                              color: 'var(--text-secondary)', fontSize: '13px',
-                              transform: isExpanded ? 'rotate(180deg)' : 'none',
-                            }}>
-                              &#9660;
-                            </span>
-                          </td>
-                        </tr>
-                        {isExpanded && recruiter.recruits?.length > 0 && (
-                          <tr>
-                            <td colSpan={5} style={{ padding: '0 24px 16px 84px', background: '#FAFBFC' }}>
-                              <p style={{
-                                fontSize: '13px', fontWeight: '700', color: '#B0B5BC',
-                                margin: '8px 0 10px', textTransform: 'uppercase', letterSpacing: '1px',
-                              }}>
-                                Recent Recruits
-                              </p>
-                              <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                                {recruiter.recruits.map(r => (
-                                  <div key={r.id} style={{
-                                    display: 'flex', alignItems: 'center', gap: '10px',
-                                    fontSize: '15px', padding: '6px 12px', borderRadius: '8px',
-                                    background: '#fff', border: '1px solid rgba(0,0,0,0.04)',
-                                  }}>
-                                    <span style={{
-                                      width: '7px', height: '7px', borderRadius: '50%',
-                                      background: STATUS_DOT[r.status] || '#5F5C56', flexShrink: 0,
-                                      boxShadow: `0 0 4px ${STATUS_DOT[r.status] || '#5F5C56'}44`,
-                                    }} />
-                                    <span style={{ fontWeight: '500', color: '#0C1022', flex: 1 }}>{r.name}</span>
-                                    <span style={{ color: '#B0B5BC', fontSize: '14px' }}>{formatDate(r.joinedAt)}</span>
-                                    <span style={{
-                                      fontSize: '13px', padding: '2px 8px', borderRadius: '999px',
-                                      background: r.status === 'active' ? 'rgba(47,168,79,0.08)' : 'rgba(227, 169, 74,0.08)',
-                                      color: r.status === 'active' ? 'var(--status-success)' : 'var(--ink-gold)',
-                                      fontWeight: '600', textTransform: 'capitalize',
-                                    }}>
-                                      {r.status?.replace(/_/g, ' ')}
-                                    </span>
-                                  </div>
-                                ))}
-                              </div>
-                            </td>
-                          </tr>
-                        )}
-                      </React.Fragment>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </>
-      )}
-
-      {/* CSS Keyframes */}
-      <style>{`
-        @keyframes spin {
-          from { transform: translate(-50%, -50%) rotate(0deg); }
-          to { transform: translate(-50%, -50%) rotate(360deg); }
-        }
-      `}</style>
     </div>
   );
 }
