@@ -47,3 +47,15 @@
 @media (max-width: 640px) { .form { padding: 20px 18px; } .status { padding: 18px; } }
 
 .photoActions .soft { padding: 10px 14px; border-radius: 12px; background: #FBF1DC; font-size: 14.5px; line-height: 1.45; color: #0C1022; }
+
+.col { display: grid; gap: 20px; min-width: 0; }
+.socials { display: grid; gap: 10px; margin: 0; padding: 0; border: 0; min-width: 0; }
+.socials:disabled { opacity: 0.6; }
+.socialRow { display: grid; grid-template-columns: 116px minmax(0, 1fr); align-items: center; gap: 12px; }
+.socialName { font-size: 15.5px; font-weight: 600; color: var(--brand-navy); }
+.socialRow input { width: 100%; padding: 12px 14px; border: 1.5px solid var(--border-color); border-radius: 14px; background: #FBFAF7; font: inherit; font-size: 16px; color: #0C1022; }
+.socialRow input:focus-visible { outline: none; border-color: #E3A94A; box-shadow: 0 0 0 4px rgba(227, 169, 74, .22); background: #fff; }
+.saved { margin: 0; padding: 12px 14px; border-radius: 12px; background: #ECFDF3; font-size: 15px; font-weight: 500; color: #166534; }
+.cardSocial { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin-top: 8px; }
+.cardSocial span { padding: 4px 12px; border-radius: 999px; background: rgba(255, 255, 255, .12); font-size: 13px; color: #F5D9A0; }
+@media (max-width: 640px) { .socialRow { grid-template-columns: minmax(0, 1fr); gap: 4px; } }

@@ -4,7 +4,7 @@ import { getAdminApp } from '@/lib/firebase/adminApp';
 import { requireUser, requireAdmin } from '@/lib/serverAuth';
 import { getDisplayName } from '@/lib/constants';
 import { isRateLimited } from '@/lib/validation';
-import { PAGE_TASK, BIO_MIN, BIO_MAX, cleanPageInput, validPhoto, publicTitle, slugBase, pageLink, postSystemMessage, notify, pageTaskData, setPageTask } from '@/lib/agentPage';
+import { SOCIAL_NETWORKS, cleanSocials, publicSocials, PAGE_TASK, BIO_MIN, BIO_MAX, cleanPageInput, validPhoto, publicTitle, slugBase, pageLink, postSystemMessage, notify, pageTaskData, setPageTask } from '@/lib/agentPage';
 
 // Each agent's public page: what the agent fills in, and what an admin approves. See src/lib/agentPage.js.
 // Status: 'pending' (waiting for an admin), 'returned' (sent back with a note), 'live', 'off' (switched off by an admin).
@@ -28,7 +28,7 @@ export async function fetchMyAgentPage() {
   try { caller = await requireUser(); } catch { return { success: false, error: 'Unauthorized' }; }
   try {
     const db = getAdminApp().firestore();
-    const [agentSnap, pageSnap, photoSnap] = await Promise.all([db.collection('agents').doc(caller.uid).get(), db.collection('agentPages').doc(caller.uid).get(), db.collection('agentPagePhotos').doc(caller.uid).get()]);
+    const [agentSnap, pageSnap, photoSnap, socialSnap] = await Promise.all([db.collection('agents').doc(caller.uid).get(), db.collection('agentPages').doc(caller.uid).get(), db.collection('agentPagePhotos').doc(caller.uid).get(), db.collection('agentPageSocials').doc(caller.uid).get()]);
     const agent = agentSnap.data() || {}; const page = pageSnap.exists ? pageSnap.data() : null;
     const profilePhoto = validPhoto(agent.photo_url) ? agent.photo_url : '';
     return {
@@ -40,6 +40,8 @@ export async function fetchMyAgentPage() {
         submittedAt: iso(page.submittedAt), publishedAt: iso(page.publishedAt), changedSinceLive: !!page.live && page.status === 'pending', hasLive: !!page.live,
       } : null,
       limits: { bioMin: BIO_MIN, bioMax: BIO_MAX },
+      socials: publicSocials(socialSnap.exists ? socialSnap.data() : null),
+      networks: SOCIAL_NETWORKS.map(n => ({ key: n.key, label: n.label, example: n.example })),
     };
   } catch (error) { return { success: false, error: error.message }; }
 }
@@ -80,24 +82,39 @@ export async function submitAgentPage(input) {
   } catch (error) { return { success: false, error: error.message }; }
 }
 
+/** The agent saves their social profile links. No approval: they show on the page straight away (or as soon as the page is live). */
+export async function saveAgentSocials(input) {
+  let caller;
+  try { caller = await requireUser(); } catch { return { success: false, error: 'Unauthorized' }; }
+  if (isRateLimited(`agentsocials:${caller.uid}`, 20, 3600000)) return { success: false, error: 'You have saved this many times. Please wait a little and try again.' };
+  const checked = cleanSocials(input); if (checked.error) return { success: false, error: checked.error };
+  try {
+    const admin = getAdminApp(); const db = admin.firestore();
+    await db.collection('agentPageSocials').doc(caller.uid).set({ agencyId: caller.agencyId, ...checked.socials, updatedAt: admin.firestore.FieldValue.serverTimestamp() });
+    return { success: true, socials: publicSocials(checked.socials) };
+  } catch (error) { return { success: false, error: error.message }; }
+}
+
 /** Admin list: every page in the agency, the ones waiting first. Pictures come only for pages that are waiting. */
 export async function listAgentPages() {
   let caller;
   try { caller = await requireAdmin(); } catch { return { success: false, error: 'Unauthorized' }; }
   try {
     const db = getAdminApp().firestore();
-    const [pagesSnap, agentsSnap, launch] = await Promise.all([
+    const [pagesSnap, agentsSnap, launch, socialsSnap] = await Promise.all([
       db.collection('agentPages').where('agencyId', '==', caller.agencyId).get(),
       db.collection('agents').where('agency_id', '==', caller.agencyId).where('status', '==', 'active').get(),
       db.collection('agentPageSettings').doc(caller.agencyId).get(),
+      db.collection('agentPageSocials').where('agencyId', '==', caller.agencyId).get(),
     ]);
+    const socialById = Object.fromEntries(socialsSnap.docs.map(d => [d.id, publicSocials(d.data())]));
     const waiting = pagesSnap.docs.filter(d => d.data().status === 'pending');
     const photos = waiting.length ? await db.getAll(...waiting.map(d => db.collection('agentPagePhotos').doc(d.id))) : [];
     const photoById = Object.fromEntries(photos.map(p => [p.id, (p.exists && p.data().draft) || '']));
     const rank = { pending: 0, returned: 1, live: 2, off: 3 };
     const pages = pagesSnap.docs.map(d => { const p = d.data(); return {
       id: d.id, status: p.status, slug: p.slug, name: p.name, title: p.title, city: p.city || '', bio: p.bio, email: p.email, phone: p.phone || '', note: p.note || '',
-      photo: photoById[d.id] || '', link: p.live ? pageLink(p.slug) : '', hasLive: !!p.live, submittedAt: iso(p.submittedAt), publishedAt: iso(p.publishedAt),
+      socials: socialById[d.id] || {}, photo: photoById[d.id] || '', link: p.live ? pageLink(p.slug) : '', hasLive: !!p.live, submittedAt: iso(p.submittedAt), publishedAt: iso(p.publishedAt),
     }; }).sort((a, b) => (rank[a.status] ?? 9) - (rank[b.status] ?? 9) || (b.submittedAt || '').localeCompare(a.submittedAt || ''));
     const withPage = new Set(pagesSnap.docs.map(d => d.id));
     const without = agentsSnap.docs.filter(d => !withPage.has(d.id) && !d.data().is_owner).map(d => getDisplayName(d.data()) || d.data().email).sort();

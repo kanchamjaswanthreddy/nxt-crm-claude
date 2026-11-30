@@ -4,7 +4,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import PageHeader from '@/components/ui/PageHeader';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 import { useToast } from '@/components/ui/Toast';
-import { fetchMyAgentPage, submitAgentPage } from '@/app/actions/agentPage';
+import { fetchMyAgentPage, submitAgentPage, saveAgentSocials } from '@/app/actions/agentPage';
 import s from './myPage.module.css';
 
 // The agent's own public page: photo, bio and contact details. Sending the form closes the
@@ -46,12 +46,15 @@ export default function MyPublicPage() {
   const [formError, setFormError] = useState('');
   const [saving, setSaving] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [social, setSocial] = useState({});              // what is typed in the social profile boxes
+  const [socialNote, setSocialNote] = useState(null);     // result of the last save: { ok, text }
+  const [socialSaving, setSocialSaving] = useState(false);
   const [photoSide, setPhotoSide] = useState(0);        // width of the chosen picture, to warn when it is too small to look sharp
   const fileRef = useRef(null);
 
   const apply = useCallback((r) => {
     if (!r.success) { setError(r.error || 'Could not load your page.'); return; }
-    setData(r);
+    setData(r); setSocial(r.socials || {});
     setForm({ bio: r.page?.bio || '', email: r.page?.email || r.account.email || '', phone: r.page?.phone || '', city: r.page?.city || '', photo: r.page?.photo || (r.account.profilePhoto ? 'profile' : '') });
   }, []);
   const load = useCallback(() => fetchMyAgentPage().catch(() => ({ success: false })).then(apply), [apply]);
@@ -83,6 +86,16 @@ export default function MyPublicPage() {
     if (!r.success) { setFormError(r.error || 'Could not send your page.'); return; }
     toast.success('Sent for approval'); load(); window.scrollTo?.(0, 0); document.getElementById('main-content')?.scrollTo?.({ top: 0, behavior: 'smooth' });
   };
+  const saveSocial = async (e) => {
+    e.preventDefault(); if (socialSaving) return;
+    setSocialSaving(true); setSocialNote(null);
+    const r = await saveAgentSocials(social).catch(() => ({ success: false, error: 'Could not reach the server. Check your connection and try again.' }));
+    setSocialSaving(false);
+    if (!r.success) { setSocialNote({ ok: false, text: r.error || 'Could not save.' }); return; }
+    setSocial(r.socials); setData(d => ({ ...d, socials: r.socials }));
+    const n = Object.keys(r.socials).length;
+    setSocialNote({ ok: true, text: n === 0 ? 'Saved. No social profiles are shown on your page.' : page?.link ? `Saved. ${n === 1 ? 'It is' : 'They are'} on your page now.` : 'Saved. They will show as soon as your page is live.' });
+  };
   const copy = async () => { try { await navigator.clipboard.writeText(page.link); setCopied(true); setTimeout(() => setCopied(false), 2000); } catch { toast.error('Could not copy. Select the link and copy it.'); } };
 
   return (
@@ -108,6 +121,7 @@ export default function MyPublicPage() {
       )}
 
       <div className={s.layout}>
+        <div className={s.col}>
         <form className={s.form} onSubmit={submit} noValidate>
           <fieldset disabled={locked || saving} className={s.fields}>
             <div className={s.block}>
@@ -170,6 +184,26 @@ export default function MyPublicPage() {
           )}
         </form>
 
+        <form className={s.form} onSubmit={saveSocial} noValidate>
+          <div className={s.block}>
+            <h3>Your social profiles <em>optional</em></h3>
+            <p className={s.hint}>Add the ones you use for work. Only the ones you fill in show on your page, as round buttons beside your contact details. No approval is needed: they appear as soon as you save. To take one off, clear its box and save.</p>
+          </div>
+          <fieldset disabled={locked || socialSaving} className={s.socials}>
+            {data.networks.map(n => (
+              <label key={n.key} className={s.socialRow}>
+                <span className={s.socialName} data-net={n.key}>{n.label}</span>
+                <input type="text" inputMode="url" autoCapitalize="none" autoCorrect="off" spellCheck={false} maxLength={300} value={social[n.key] || ''} placeholder={n.example}
+                  onChange={(e) => { setSocialNote(null); setSocial({ ...social, [n.key]: e.target.value }); }} />
+              </label>
+            ))}
+          </fieldset>
+          <p className={s.hint}>Paste the link to your profile, or type just your username.</p>
+          {socialNote && <p className={socialNote.ok ? s.saved : s.error} role={socialNote.ok ? 'status' : 'alert'}>{socialNote.text}</p>}
+          {!locked && <div className={s.send}><button type="submit" className="nxt-btn nxt-btn-primary" disabled={socialSaving}>{socialSaving ? 'Saving…' : 'Save social profiles'}</button></div>}
+        </form>
+        </div>
+
         <aside className={s.preview} aria-label="Preview">
           <p className={s.previewLabel}>How your card will look</p>
           <div className={s.card}>
@@ -180,6 +214,7 @@ export default function MyPublicPage() {
             <ul>
               <li>{form.email || 'your email'}</li>
               {form.phone && <li>{form.phone}</li>}
+              {Object.keys(data.socials || {}).length > 0 && <li className={s.cardSocial}>{data.networks.filter(n => data.socials[n.key]).map(n => <span key={n.key}>{n.label}</span>)}</li>}
             </ul>
           </div>
           <p className={s.previewHint}>The rest of the page is the same for every advisor: what NXT does for families, a form to ask you for a consultation, and a button to join your team.</p>

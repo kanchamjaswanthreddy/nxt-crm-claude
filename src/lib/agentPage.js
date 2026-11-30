@@ -4,7 +4,9 @@
 // agentPages/{agentId}       the words: what the agent last submitted, and `live`, the copy an admin approved
 // agentPagePhotos/{agentId}       the picture the agent last sent: { draft } as a data URL (kept apart so lists stay small)
 // agentPagePhotos/{agentId}_live  the approved picture: { live }. Two records, because one record cannot hold two large pictures.
-// Both are read and written only on the server. The public site sees `live` only, and never while the page is switched off.
+// agentPageSocials/{agentId}     the agent's social profile links. These need no approval (they can only point at the
+//                                 four networks themselves), so they show on the page as soon as they are saved.
+// All are read and written only on the server. The public site sees `live` only, and never while the page is switched off.
 
 import { incrementAgentMetrics } from '@/app/actions/metrics';
 import { validateEmail, validatePhone } from '@/lib/validation';
@@ -20,6 +22,51 @@ const PHOTO_MAX = 700000; // characters of the data URL, about 500 KB of picture
 export const text = (v, max) => String(v || '').replace(/\s+\n/g, '\n').trim().slice(0, max);
 export const pageLink = (slug) => `${WEBSITE_URL}/agent/${slug}`;
 export const validPhoto = (v) => typeof v === 'string' && v.length <= PHOTO_MAX && PHOTO_RE.test(v);
+
+// ── Social profiles ────────────────────────────────────────────────────────
+// A link is accepted only if it points at the network itself, so an agent can add their own profile
+// but cannot use this to put any other website on a public NXT page.
+export const SOCIAL_NETWORKS = [
+  { key: 'facebook', label: 'Facebook', hosts: ['facebook.com', 'fb.com'], build: (h) => `https://www.facebook.com/${h}`, example: 'facebook.com/yourname' },
+  { key: 'instagram', label: 'Instagram', hosts: ['instagram.com'], build: (h) => `https://www.instagram.com/${h}`, example: 'instagram.com/yourname' },
+  { key: 'x', label: 'X', hosts: ['x.com', 'twitter.com'], build: (h) => `https://x.com/${h}`, example: 'x.com/yourname' },
+  { key: 'tiktok', label: 'TikTok', hosts: ['tiktok.com'], build: (h) => `https://www.tiktok.com/@${h}`, example: 'tiktok.com/@yourname' },
+];
+
+/** One link as typed (a full address or just the username) -> a clean https address, '' when empty, or null when it is not that network. */
+export function cleanSocialLink(net, raw) {
+  const v = String(raw || '').trim().slice(0, 300);
+  if (!v) return '';
+  if (/^@?[A-Za-z0-9._-]{1,60}$/.test(v) && !/\.(com|net|org|co|io|me)$/i.test(v)) return net.build(v.replace(/^@/, ''));
+  let u;
+  try { u = new URL(/^https?:\/\//i.test(v) ? v : `https://${v}`); } catch { return null; }
+  const host = u.hostname.toLowerCase().replace(/^(www|m|mobile|web|l)\./, '');
+  if (!net.hosts.includes(host)) return null;
+  const path = u.pathname.replace(/\/+$/, '');
+  if (path.length < 2 || path.length > 120 || /[<>"'\s]/.test(decodeURIComponent(path))) return null;
+  // Facebook profiles without a username look like profile.php?id=123; nothing else keeps its query.
+  const id = net.key === 'facebook' && /^\/profile\.php$/i.test(path) ? u.searchParams.get('id') : '';
+  if (net.key === 'facebook' && /^\/profile\.php$/i.test(path) && !/^\d{5,20}$/.test(id || '')) return null;
+  return `https://${u.hostname.toLowerCase()}${path}${id ? `?id=${id}` : ''}`;
+}
+
+/** All four at once. Returns { socials } or { error }. */
+export function cleanSocials(input) {
+  const socials = {};
+  for (const net of SOCIAL_NETWORKS) {
+    const link = cleanSocialLink(net, input?.[net.key]);
+    if (link === null) return { error: `The ${net.label} box needs a link to your ${net.label} profile, for example ${net.example}, or just your username.` };
+    socials[net.key] = link;
+  }
+  return { socials };
+}
+
+/** What is stored -> only the links that are filled in and still valid. */
+export function publicSocials(data) {
+  const out = {};
+  for (const net of SOCIAL_NETWORKS) { const link = cleanSocialLink(net, data?.[net.key]); if (link) out[net.key] = link; }
+  return out;
+}
 
 /** The title shown under the name. People who are not licensed yet are shown simply as "Associate". */
 export function publicTitle(agent) {
@@ -105,18 +152,18 @@ async function findLive(db, slug) {
   const page = snap.docs[0].data();
   // The approved copy stays up while a change waits for approval or has been sent back; only "off" takes it down.
   if (!page.live || page.status === 'off') return null;
-  const agentSnap = await db.collection('agents').doc(snap.docs[0].id).get();
+  const [agentSnap, socialSnap] = await db.getAll(db.collection('agents').doc(snap.docs[0].id), db.collection('agentPageSocials').doc(snap.docs[0].id));
   if (!agentSnap.exists || agentSnap.data().status !== 'active') return null;
-  return { id: snap.docs[0].id, page, agent: agentSnap.data() };
+  return { id: snap.docs[0].id, page, agent: agentSnap.data(), socials: publicSocials(socialSnap.exists ? socialSnap.data() : null) };
 }
 
 /** Only the approved details, and nothing else about the person. */
 export async function getPublicAgentPage(db, slug) {
   const hit = await findLive(db, slug); if (!hit) return null;
-  const { page, agent } = hit; const live = page.live;
+  const { page, agent, socials } = hit; const live = page.live;
   return {
     slug: page.slug, name: live.name, firstName: String(live.name).split(' ')[0], title: live.title, city: live.city || '', bio: live.bio,
-    email: live.email, phone: live.phone || '', hasPhoto: !!live.hasPhoto,
+    email: live.email, phone: live.phone || '', hasPhoto: !!live.hasPhoto, socials,
     // Paths on this CRM; the website adds the CRM address in front.
     photoPath: live.hasPhoto ? `/api/public/agent-page/${page.slug}/photo?v=${encodeURIComponent(live.version || '1')}` : '',
     joinPath: `/join${agent.referral_code ? `?ref=${encodeURIComponent(agent.referral_code)}` : ''}`,

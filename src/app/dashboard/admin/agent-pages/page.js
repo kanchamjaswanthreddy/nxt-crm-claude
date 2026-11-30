@@ -11,6 +11,7 @@ import s from './agentPages.module.css';
 
 // Admins check each agent's public page before it goes on the website.
 
+const SOCIAL_LABEL = { facebook: 'Facebook', instagram: 'Instagram', x: 'X', tiktok: 'TikTok' };
 const WORD = { pending: 'Waiting for you', returned: 'Sent back', live: 'Live', off: 'Switched off' };
 const when = (iso) => iso ? new Date(iso).toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' }) : '';
 
@@ -83,6 +84,7 @@ export default function AgentPagesAdmin() {
               <dl className={s.contact}>
                 <div><dt>Email shown</dt><dd>{p.email}</dd></div>
                 <div><dt>Phone shown</dt><dd>{p.phone || 'None (not shown)'}</dd></div>
+                <div><dt>Social profiles</dt><dd>{Object.keys(p.socials).length === 0 ? 'None added' : Object.entries(p.socials).map(([k, url], i) => <React.Fragment key={k}>{i > 0 && ', '}<a href={url} target="_blank" rel="noopener noreferrer">{SOCIAL_LABEL[k] || k}</a></React.Fragment>)}</dd></div>
                 <div><dt>Address</dt><dd>{p.link ? <a href={p.link} target="_blank" rel="noopener noreferrer">{p.link.replace('https://', '')}</a> : `…/agent/${p.slug} (after approval)`}</dd></div>
               </dl>
               {p.status === 'returned' && p.note && <p className={s.note}><b>Your note:</b> {p.note}</p>}
