@@ -2,7 +2,7 @@
 
 import { getAdminApp } from '@/lib/firebase/adminApp';
 import { requireUser, requireAdmin } from '@/lib/serverAuth';
-import { getDisplayName } from '@/lib/constants';
+import { getDisplayName, AGENT_LEVELS } from '@/lib/constants';
 import { isRateLimited } from '@/lib/validation';
 import { SOCIAL_NETWORKS, cleanSocials, publicSocials, PAGE_TASK, BIO_MIN, BIO_MAX, cleanPageInput, validPhoto, publicTitle, slugBase, pageLink, postSystemMessage, notify, pageTaskData, setPageTask } from '@/lib/agentPage';
 
@@ -36,7 +36,7 @@ export async function fetchMyAgentPage() {
       account: { name: getDisplayName(agent) || caller.fullName, title: publicTitle(agent), email: agent.email || caller.email, profilePhoto },
       page: page ? {
         status: page.status, note: page.note || '', slug: page.slug, link: page.live && page.status !== 'off' ? pageLink(page.slug) : '',
-        bio: page.bio, email: page.email, phone: page.phone || '', city: page.city || '', photo: (photoSnap.exists && photoSnap.data().draft) || '',
+        title: page.title || '', bio: page.bio, email: page.email, phone: page.phone || '', city: page.city || '', photo: (photoSnap.exists && photoSnap.data().draft) || '',
         submittedAt: iso(page.submittedAt), publishedAt: iso(page.publishedAt), changedSinceLive: !!page.live && page.status === 'pending', hasLive: !!page.live,
       } : null,
       limits: { bioMin: BIO_MIN, bioMax: BIO_MAX },
@@ -67,7 +67,7 @@ export async function submitAgentPage(input) {
     const slug = old?.slug || await freeSlug(db, name, caller.uid);
     await db.collection('agentPagePhotos').doc(caller.uid).set({ agencyId: caller.agencyId, draft: photo }, { merge: true });
     await ref.set({
-      agencyId: caller.agencyId, agentId: caller.uid, slug, name, title: publicTitle(agent), ...checked.fields, hasPhoto: true,
+      agencyId: caller.agencyId, agentId: caller.uid, slug, name, ...checked.fields, title: checked.fields.title || publicTitle(agent), hasPhoto: true,
       status: 'pending', note: '', submittedAt: admin.firestore.FieldValue.serverTimestamp(), updatedAt: admin.firestore.FieldValue.serverTimestamp(),
       ...(old ? {} : { createdAt: admin.firestore.FieldValue.serverTimestamp() }),
     }, { merge: true });
@@ -116,6 +116,8 @@ export async function listAgentPages() {
       id: d.id, status: p.status, slug: p.slug, name: p.name, title: p.title, city: p.city || '', bio: p.bio, email: p.email, phone: p.phone || '', note: p.note || '',
       socials: socialById[d.id] || {}, photo: photoById[d.id] || '', link: p.live ? pageLink(p.slug) : '', hasLive: !!p.live, submittedAt: iso(p.submittedAt), publishedAt: iso(p.publishedAt),
     }; }).sort((a, b) => (rank[a.status] ?? 9) - (rank[b.status] ?? 9) || (b.submittedAt || '').localeCompare(a.submittedAt || ''));
+    const levelTitle = Object.fromEntries(agentsSnap.docs.map(d => { const lvl = AGENT_LEVELS.find(l => l.level === (d.data().agentLevel || 1)); return [d.id, lvl ? lvl.title : '']; }));
+    pages.forEach(p => { p.accountTitle = levelTitle[p.id] || ''; });
     const withPage = new Set(pagesSnap.docs.map(d => d.id));
     const without = agentsSnap.docs.filter(d => !withPage.has(d.id) && !d.data().is_owner).map(d => getDisplayName(d.data()) || d.data().email).sort();
     return { success: true, pages, without, launched: launch.exists && !!launch.data().launchedAt };

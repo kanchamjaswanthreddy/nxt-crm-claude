@@ -42,7 +42,7 @@ export default function MyPublicPage() {
   const toast = useToast();
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
-  const [form, setForm] = useState({ bio: '', email: '', phone: '', city: '', photo: '' });
+  const [form, setForm] = useState({ title: '', bio: '', email: '', phone: '', city: '', photo: '' });
   const [formError, setFormError] = useState('');
   const [saving, setSaving] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -55,7 +55,7 @@ export default function MyPublicPage() {
   const apply = useCallback((r) => {
     if (!r.success) { setError(r.error || 'Could not load your page.'); return; }
     setData(r); setSocial(r.socials || {});
-    setForm({ bio: r.page?.bio || '', email: r.page?.email || r.account.email || '', phone: r.page?.phone || '', city: r.page?.city || '', photo: r.page?.photo || (r.account.profilePhoto ? 'profile' : '') });
+    setForm({ title: r.page?.title || r.account.title || '', bio: r.page?.bio || '', email: r.page?.email || r.account.email || '', phone: r.page?.phone || '', city: r.page?.city || '', photo: r.page?.photo || (r.account.profilePhoto ? 'profile' : '') });
   }, []);
   const load = useCallback(() => fetchMyAgentPage().catch(() => ({ success: false })).then(apply), [apply]);
   useEffect(() => { let live = true; fetchMyAgentPage().catch(() => ({ success: false })).then(r => { if (live) apply(r); }); return () => { live = false; }; }, [apply]);
@@ -125,7 +125,7 @@ export default function MyPublicPage() {
         <form className={s.form} onSubmit={submit} noValidate>
           <fieldset disabled={locked || saving} className={s.fields}>
             <div className={s.block}>
-              <h3>Your photo</h3>
+              <h3>Your Photo</h3>
               <div className={s.photoRow}>
                 <span className={s.photo}>{photoSrc ? <img src={photoSrc} alt="" onLoad={(e) => setPhotoSide(Math.min(e.currentTarget.naturalWidth, e.currentTarget.naturalHeight))} /> : <em>No photo yet</em>}</span>
                 <div className={s.photoActions}>
@@ -145,13 +145,17 @@ export default function MyPublicPage() {
             </div>
 
             <div className={s.block}>
-              <h3>Your name and title</h3>
-              <p className={s.fixed}><b>{account.name}</b><span>{account.title}</span></p>
-              <p className={s.hint}>These come from your account, so they always match.</p>
+              <h3>Your Name and Title</h3>
+              <p className={s.fixed}><b>{account.name}</b><span>Your name comes from your account.</span></p>
+              <label className={s.titleField}>
+                <span>Title shown under your name</span>
+                <input type="text" maxLength={60} value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} placeholder={account.title} />
+              </label>
+              <p className={s.hint}>Write your own title, for example “Financial Associate”. Use one that is true for your licence and role: an admin checks it before your page goes live. Leave it empty to use “{account.title}”.</p>
             </div>
 
             <label className={s.block}>
-              <h3>Your bio</h3>
+              <h3>Your Bio</h3>
               <textarea rows={6} maxLength={limits.bioMax} value={form.bio} onChange={(e) => setForm({ ...form, bio: e.target.value })}
                 placeholder="Who you are, who you help, and why you do this work. Write it the way you would say it to a new client." />
               <span className={s.count} data-low={bioLeft < 60 || undefined}>{form.bio.length < limits.bioMin ? `At least ${limits.bioMin} characters. ${limits.bioMin - form.bio.length} to go.` : `${bioLeft} characters left`}</span>
@@ -164,13 +168,13 @@ export default function MyPublicPage() {
             </label>
 
             <label className={s.block}>
-              <h3>Phone number <em>optional</em></h3>
+              <h3>Phone Number <em>optional</em></h3>
               <input type="tel" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} placeholder="(555) 123-4567" autoComplete="tel" />
               <span className={s.warn}>Anyone on the internet can see this page. Add your number only if you are happy for it to be public. Leave it empty and no number is shown.</span>
             </label>
 
             <label className={s.block}>
-              <h3>City and state <em>optional</em></h3>
+              <h3>City and State <em>optional</em></h3>
               <input type="text" maxLength={60} value={form.city} onChange={(e) => setForm({ ...form, city: e.target.value })} placeholder="Malden, Massachusetts" />
             </label>
           </fieldset>
@@ -186,7 +190,7 @@ export default function MyPublicPage() {
 
         <form className={s.form} onSubmit={saveSocial} noValidate>
           <div className={s.block}>
-            <h3>Your social profiles <em>optional</em></h3>
+            <h3>Your Social Profiles <em>optional</em></h3>
             <p className={s.hint}>Add the ones you use for work. Only the ones you fill in show on your page, as round buttons beside your contact details. No approval is needed: they appear as soon as you save. To take one off, clear its box and save.</p>
           </div>
           <fieldset disabled={locked || socialSaving} className={s.socials}>
@@ -209,7 +213,7 @@ export default function MyPublicPage() {
           <div className={s.card}>
             <span className={s.cardPhoto}>{photoSrc ? <img src={photoSrc} alt="" /> : null}</span>
             <h4>{account.name}</h4>
-            <p className={s.cardTitle}>{account.title}{form.city ? `, ${form.city}` : ''}</p>
+            <p className={s.cardTitle}>{form.title.trim() || account.title}{form.city ? `, ${form.city}` : ''}</p>
             <p className={s.cardBio}>{form.bio || 'Your bio will show here as you type.'}</p>
             <ul>
               <li>{form.email || 'your email'}</li>

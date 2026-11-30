@@ -59,3 +59,6 @@
 .cardSocial { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin-top: 8px; }
 .cardSocial span { padding: 4px 12px; border-radius: 999px; background: rgba(255, 255, 255, .12); font-size: 13px; color: #F5D9A0; }
 @media (max-width: 640px) { .socialRow { grid-template-columns: minmax(0, 1fr); gap: 4px; } }
+
+.titleField { display: grid; gap: 6px; }
+.titleField span { font-size: 14.5px; font-weight: 500; color: #5F5C56; }

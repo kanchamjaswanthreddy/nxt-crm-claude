@@ -5,7 +5,7 @@
 // agentPagePhotos/{agentId}       the picture the agent last sent: { draft } as a data URL (kept apart so lists stay small)
 // agentPagePhotos/{agentId}_live  the approved picture: { live }. Two records, because one record cannot hold two large pictures.
 // agentPageSocials/{agentId}     the agent's social profile links. These need no approval (they can only point at the
-//                                 four networks themselves), so they show on the page as soon as they are saved.
+//                                 networks themselves), so they show on the page as soon as they are saved.
 // All are read and written only on the server. The public site sees `live` only, and never while the page is switched off.
 
 import { incrementAgentMetrics } from '@/app/actions/metrics';
@@ -31,6 +31,8 @@ export const SOCIAL_NETWORKS = [
   { key: 'instagram', label: 'Instagram', hosts: ['instagram.com'], build: (h) => `https://www.instagram.com/${h}`, example: 'instagram.com/yourname' },
   { key: 'x', label: 'X', hosts: ['x.com', 'twitter.com'], build: (h) => `https://x.com/${h}`, example: 'x.com/yourname' },
   { key: 'tiktok', label: 'TikTok', hosts: ['tiktok.com'], build: (h) => `https://www.tiktok.com/@${h}`, example: 'tiktok.com/@yourname' },
+  { key: 'youtube', label: 'YouTube', hosts: ['youtube.com'], build: (h) => `https://www.youtube.com/@${h}`, example: 'youtube.com/@yourchannel' },
+  { key: 'linkedin', label: 'LinkedIn', hosts: ['linkedin.com'], build: (h) => `https://www.linkedin.com/in/${h}`, example: 'linkedin.com/in/yourname' },
 ];
 
 /** One link as typed (a full address or just the username) -> a clean https address, '' when empty, or null when it is not that network. */
@@ -40,8 +42,8 @@ export function cleanSocialLink(net, raw) {
   if (/^@?[A-Za-z0-9._-]{1,60}$/.test(v) && !/\.(com|net|org|co|io|me)$/i.test(v)) return net.build(v.replace(/^@/, ''));
   let u;
   try { u = new URL(/^https?:\/\//i.test(v) ? v : `https://${v}`); } catch { return null; }
-  const host = u.hostname.toLowerCase().replace(/^(www|m|mobile|web|l)\./, '');
-  if (!net.hosts.includes(host)) return null;
+  const host = u.hostname.toLowerCase();
+  if (!net.hosts.some(h => host === h || host.endsWith(`.${h}`))) return null;   // the network itself or one of its own sub-sites (www., m., in.linkedin.com)
   const path = u.pathname.replace(/\/+$/, '');
   if (path.length < 2 || path.length > 120 || /[<>"'\s]/.test(decodeURIComponent(path))) return null;
   // Facebook profiles without a username look like profile.php?id=123; nothing else keeps its query.
@@ -84,13 +86,17 @@ export function cleanPageInput(input) {
   const email = text(input?.email, 120).toLowerCase();
   const phone = text(input?.phone, 30);
   const city = text(input?.city, 60);
+  const title = text(input?.title, 80).replace(/\s+/g, ' ');
+  if (title && (title.length < 2 || title.length > 60)) return { error: 'Keep your title between 2 and 60 characters.' };
+  if (title && /https?:|www\.|\.(com|net|org|io|co|us|biz|info)\b/i.test(title)) return { error: 'Please leave web addresses out of your title.' };
+  if (title && !/^[\p{L}\p{N} .,&'\/()-]+$/u.test(title)) return { error: 'Your title can use letters, numbers and simple punctuation only.' };
   if (bio.length < BIO_MIN) return { error: `Write a little more about yourself: at least ${BIO_MIN} characters.` };
   if (bio.length > BIO_MAX) return { error: `Your bio is too long. Keep it under ${BIO_MAX} characters.` };
   if (/https?:\/\/|www\./i.test(bio)) return { error: 'Please leave web links out of your bio.' };
   if (!email) return { error: 'Add the email address people should use to reach you.' };
   const e = validateEmail(email); if (e) return { error: e };
   if (phone) { const p = validatePhone(phone); if (p) return { error: p }; }
-  return { fields: { bio, email, phone, city } };
+  return { fields: { bio, email, phone, city, title } };
 }
 
 /** Puts a message from "NXT Back Office" in a person's Messages. One read-only chat per person. */

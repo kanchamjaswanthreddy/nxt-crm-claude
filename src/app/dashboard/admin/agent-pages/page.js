@@ -11,7 +11,7 @@ import s from './agentPages.module.css';
 
 // Admins check each agent's public page before it goes on the website.
 
-const SOCIAL_LABEL = { facebook: 'Facebook', instagram: 'Instagram', x: 'X', tiktok: 'TikTok' };
+const SOCIAL_LABEL = { facebook: 'Facebook', instagram: 'Instagram', x: 'X', tiktok: 'TikTok', youtube: 'YouTube', linkedin: 'LinkedIn' };
 const WORD = { pending: 'Waiting for you', returned: 'Sent back', live: 'Live', off: 'Switched off' };
 const when = (iso) => iso ? new Date(iso).toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' }) : '';
 
@@ -81,6 +81,7 @@ export default function AgentPagesAdmin() {
               </header>
               <p className={s.meta}>{p.title}{p.city ? `, ${p.city}` : ''}{p.submittedAt ? ` · sent ${when(p.submittedAt)}` : ''}</p>
               <p className={s.bio}>{p.bio}</p>
+              {p.accountTitle && p.accountTitle.toLowerCase() !== String(p.title).toLowerCase() && <p className={s.note} data-soft>The title on this page, <b>{p.title}</b>, was written by the agent. Their level in the back office is <b>{p.accountTitle}</b>.</p>}
               <dl className={s.contact}>
                 <div><dt>Email shown</dt><dd>{p.email}</dd></div>
                 <div><dt>Phone shown</dt><dd>{p.phone || 'None (not shown)'}</dd></div>
