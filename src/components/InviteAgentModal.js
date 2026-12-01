@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import { createInvite } from '@/app/actions/invite';
 import { getOrCreateReferralCode } from '@/app/actions/agents';
+import { fetchAgentDirectory } from '@/app/actions/directory';
 import Button from '@/components/ui/Button';
 import Card from '@/components/ui/Card';
 import Input from '@/components/ui/Input';
@@ -24,6 +25,13 @@ export default function InviteAgentModal({ isOpen, onClose, userProfile, agents 
     agentLevel: 1
   });
   const [overrides, setOverrides] = useState([]);
+  // Everyone in the agency, for the recruiting split. The window loads this itself so the list is complete
+  // wherever it is opened from (the Dashboard passes no list, and the Team page's list stops at 100 people).
+  const [directory, setDirectory] = useState(null);
+  useEffect(() => {
+    if (!isOpen || directory) return;
+    fetchAgentDirectory().then(res => { if (res.success) setDirectory(res.agents || []); });
+  }, [isOpen, directory]);
 
   // Load referral link when modal opens
   useEffect(() => {
@@ -42,6 +50,11 @@ export default function InviteAgentModal({ isOpen, onClose, userProfile, agents 
   }, [isOpen, initialEmail]);
 
   if (!isOpen) return null;
+
+  const nameOf = (a) => [a?.first_name, a?.last_name].filter(Boolean).join(' ') || a?.full_name || a?.email || '';
+  const splitPeople = (directory || agents)
+    .filter(a => !['terminated', 'deactivated', 'rejected'].includes(a.status))
+    .slice().sort((a, b) => nameOf(a).localeCompare(nameOf(b)));
 
   const inviterName = userProfile?.full_name || userProfile?.first_name || 'NXT Financial Group';
 
@@ -325,7 +338,7 @@ ${inviterName}`
                   </p>
                   <CommissionSplitBar
                     overrides={overrides}
-                    agents={agents}
+                    agents={splitPeople}
                     agentId="__new_invite__"
                     agentName={form.email.split('@')[0] || 'New Agent'}
                     onChange={setOverrides}
