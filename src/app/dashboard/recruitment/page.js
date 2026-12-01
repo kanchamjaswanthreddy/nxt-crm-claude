@@ -61,16 +61,20 @@ function ago(isoStr) {
 }
 
 /** A number that counts up to its value when it first appears. */
+// Scores can be part numbers (a shared recruit counts 0.5 or 0.25), shown without trailing zeros: 2, 2.5, 3.25.
+const num = (n) => String(Math.round((Number(n) || 0) * 100) / 100);
+const pctOf = (share) => `${Math.round(share * 100)}%`;
+
 function CountUp({ value }) {
   const [shown, setShown] = useState(0);
   useEffect(() => {
     if (typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) { setShown(value); return undefined; }
     let frame; const start = performance.now(); const from = 0;
-    const tick = (now) => { const t = Math.min(1, (now - start) / 900); setShown(Math.round(from + (value - from) * (1 - Math.pow(1 - t, 3)))); if (t < 1) frame = requestAnimationFrame(tick); };
+    const tick = (now) => { const t = Math.min(1, (now - start) / 900); const v = from + (value - from) * (1 - Math.pow(1 - t, 3)); setShown(t < 1 ? Math.round(v) : value); if (t < 1) frame = requestAnimationFrame(tick); };
     frame = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frame);
   }, [value]);
-  return <>{shown}</>;
+  return <>{num(shown)}</>;
 }
 
 export default function RecruitmentPage() {
@@ -137,7 +141,8 @@ export default function RecruitmentPage() {
   const myMonth = monthly.find(r => r.id === uid)?.recruitCount || 0;
   const myRank = me ? board.findIndex(r => r.id === uid) + 1 : 0;
   const nextM = MILESTONES.find(m => m.at > myCount);
-  const toGo = nextM ? nextM.at - myCount : 0;
+  const toGo = nextM ? Math.round((nextM.at - myCount) * 100) / 100 : 0;
+  const shared = (me?.recruits || []).some(r => r.share < 1);
   const pct = nextM ? Math.round((myCount / nextM.at) * 100) : 100;
   const settingUp = (me?.recruits || []).filter(r => statusOf(r.status).tone === 'wait');
   const ahead = myRank > 1 ? board[myRank - 2] : null;
@@ -170,11 +175,11 @@ export default function RecruitmentPage() {
           <p className={s.kicker}>Build your team</p>
           <h1 data-plain className={s.heroTitle}>
             {myCount === 0 ? <>{firstName ? `${firstName}, your` : 'Your'} team starts with one conversation</>
-              : <>{firstName ? `${firstName}, your` : 'Your'} team is {myCount} strong</>}
+              : <>{firstName ? `${firstName}, your` : 'Your'} {Number.isInteger(myCount) ? `team is ${myCount} strong` : `recruitment score is ${num(myCount)}`}</>}
           </h1>
           <p className={s.heroText}>
             {myCount === 0 ? 'Share your link with one person today. Everyone on this board began with their first recruit.'
-              : nextM ? `${toGo} more ${toGo === 1 ? 'person' : 'people'} and you reach “${nextM.name}”.`
+              : nextM ? `${num(toGo)} more and you reach “${nextM.name}”.`
                 : 'You have passed every milestone on the board. Keep going.'}
           </p>
           <dl className={s.stats}>
@@ -188,7 +193,7 @@ export default function RecruitmentPage() {
           </div>
         </div>
 
-        <div className={s.ringWrap} role="img" aria-label={nextM ? `${myCount} of ${nextM.at} toward ${nextM.name}` : `${myCount} recruits`}>
+        <div className={s.ringWrap} role="img" aria-label={nextM ? `${num(myCount)} of ${nextM.at} toward ${nextM.name}` : `${num(myCount)} recruits`}>
           <svg viewBox="0 0 124 124" className={s.ring}>
             <circle cx="62" cy="62" r="54" className={s.ringTrack} />
             <circle cx="62" cy="62" r="54" className={s.ringFill} strokeDasharray={ring} strokeDashoffset={ring - (ring * pct) / 100} />
@@ -237,14 +242,14 @@ export default function RecruitmentPage() {
       <div className={s.two}>
         {/* The people you brought in */}
         <section className={s.card} aria-labelledby="people-h">
-          <div className={s.cardHead}><div><h2 id="people-h">Your people</h2><p>{myCount === 0 ? 'Nobody yet. Your first recruit will appear here.' : settingUp.length ? `${settingUp.length} still getting set up. A quick check-in helps them finish.` : 'Everyone you brought in is up and running.'}</p></div></div>
+          <div className={s.cardHead}><div><h2 id="people-h">Your people</h2><p>{myCount === 0 ? 'Nobody yet. Your first recruit will appear here.' : settingUp.length ? `${settingUp.length} still getting set up. A quick check-in helps them finish.` : 'Everyone you brought in is up and running.'}{shared && ' A recruit you share with someone else counts by your share of the commission split.'}</p></div></div>
           {me?.recruits?.length > 0 ? (
             <ul className={s.people}>
               {me.recruits.map(r => { const st = statusOf(r.status); return (
                 <li key={r.id}>
                   <Link href={`/dashboard/team/${r.id}`} className={s.person}>
                     <Avatar name={r.name} size={38} />
-                    <span className={s.personText}><strong>{r.name}</strong><span>Joined {ago(r.joinedAt)}</span></span>
+                    <span className={s.personText}><strong>{r.name}</strong><span>Joined {ago(r.joinedAt)}{r.share < 1 ? ` · shared, your part is ${pctOf(r.share)} (counts ${num(r.share)})` : ''}</span></span>
                     <span className={`${s.pill} ${s[st.tone]}`}>{st.label}</span>
                   </Link>
                 </li>
@@ -304,7 +309,7 @@ export default function RecruitmentPage() {
       {/* Leaderboard */}
       <section className={s.card} aria-labelledby="board-h">
         <div className={s.cardHead}>
-          <div><h2 id="board-h">Leaderboard</h2><p>{ahead && tab === 'allTime' ? `${ahead.recruitCount - myCount + 1} more and you pass ${ahead.name.split(' ')[0]}.` : myRank === 1 && tab === 'allTime' ? 'You are in first place. Stay there.' : `${data?.totalAgents || 0} people in the agency, ${board.length} of them recruiting.`}</p></div>
+          <div><h2 id="board-h">Leaderboard</h2><p>{ahead && tab === 'allTime' ? (ahead.recruitCount - myCount > 0 ? `${num(ahead.recruitCount - myCount)} more and you draw level with ${ahead.name.split(' ')[0]}.` : `One more recruit and you pass ${ahead.name.split(' ')[0]}.`) : myRank === 1 && tab === 'allTime' ? 'You are in first place. Stay there.' : `${data?.totalAgents || 0} people in the agency, ${board.length} of them recruiting.`}</p></div>
           <SegTabs label="Leaderboard period" size="sm" value={tab} onChange={setTab} tabs={[{ key: 'allTime', label: 'All time' }, { key: 'month', label: 'This month' }]} />
         </div>
         {list.length === 0 ? (
@@ -317,11 +322,11 @@ export default function RecruitmentPage() {
                   <span className={s.rank}>{i + 1}</span>
                   <Avatar name={r.name} photoUrl={r.photoUrl} size={40} />
                   <span className={s.rowName}><strong>{r.name}{r.id === uid && <em> You</em>}</strong><span className={s.bar}><i style={{ width: `${Math.max(6, (r.recruitCount / top) * 100)}%` }} /></span></span>
-                  <span className={s.rowCount}><strong>{r.recruitCount}</strong><span>{r.recruitCount === 1 ? 'recruit' : 'recruits'}</span></span>
+                  <span className={s.rowCount}><strong>{num(r.recruitCount)}</strong><span>{Number.isInteger(r.recruitCount) ? (r.recruitCount === 1 ? 'recruit' : 'recruits') : 'score'}</span></span>
                 </button>
                 {expandedId === r.id && (
                   <ul className={s.rowMore}>
-                    {r.recruits.map(x => <li key={x.id}><span>{x.name}</span><span className={`${s.pill} ${s[statusOf(x.status).tone]}`}>{statusOf(x.status).label}</span><span className={s.muted}>{ago(x.joinedAt)}</span></li>)}
+                    {r.recruits.map(x => <li key={x.id}><span>{x.name}{x.share < 1 && <em className={s.muted}> · {pctOf(x.share)} share</em>}</span><span className={`${s.pill} ${s[statusOf(x.status).tone]}`}>{statusOf(x.status).label}</span><span className={s.muted}>{ago(x.joinedAt)}</span></li>)}
                   </ul>
                 )}
               </li>

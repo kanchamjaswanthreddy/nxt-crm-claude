@@ -1,6 +1,7 @@
 'use server';
 
 import { getAdminApp } from '@/lib/firebase/adminApp';
+import { recruitShares, scoreOf, loadSplits } from '@/lib/recruitScore';
 import { requireUser } from '@/lib/serverAuth';
 import { getDisplayName } from '@/lib/constants';
 
@@ -418,24 +419,20 @@ export async function fetchDashboardV2Data() {
   // ── Top recruiters (visible to ALL agents) ──
   {
     const snap = isPrivileged ? results[6 + monthKeys.length] : allAgentsSnap;
-    const rcMap = {};
-    const riMap = {};
-    const ownerIds = new Set();
+    const riMap = {}; const ownerIds = new Set(); const people = [];
     snap.forEach(doc => {
       const d = doc.data();
-      riMap[doc.id] = {
-        name: getDisplayName(d) || d.preferred_name || d.email || 'Unknown',
-        photoUrl: d.photo_url || null,
-      };
+      const name = getDisplayName(d) || d.preferred_name || d.email || 'Unknown';
+      riMap[doc.id] = { name, photoUrl: d.photo_url || null };
       if (d.is_owner) ownerIds.add(doc.id);
-      if (d.upline_id) {
-        rcMap[d.upline_id] = (rcMap[d.upline_id] || 0) + 1;
-      }
+      people.push({ id: doc.id, uplineId: d.upline_id || null, name, status: d.status || 'unknown', joinedAt: d.created_at || null });
     });
+    // Each recruit is worth 1, shared by commission split (see src/lib/recruitScore.js).
+    const splits = await loadSplits(db, caller.agencyId);
 
-    result.topRecruiters = Object.entries(rcMap)
+    result.topRecruiters = [...recruitShares(people, splits).entries()]
       .filter(([id]) => riMap[id] && !ownerIds.has(id))
-      .map(([id, count]) => ({ id, name: riMap[id].name, photoUrl: riMap[id].photoUrl, count }))
+      .map(([id, recruits]) => ({ id, name: riMap[id].name, photoUrl: riMap[id].photoUrl, count: scoreOf(recruits) }))
       .sort((a, b) => b.count - a.count)
       .slice(0, 3);
   }

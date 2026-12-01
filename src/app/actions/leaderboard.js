@@ -3,10 +3,12 @@
 import { getAdminApp } from '@/lib/firebase/adminApp';
 import { requireUser } from '@/lib/serverAuth';
 import { getDisplayName } from '@/lib/constants';
+import { recruitShares, scoreOf, loadSplits } from '@/lib/recruitScore';
 
 /**
  * Fetch recruitment leaderboard for an agency.
- * Counts how many agents each person has recruited (via upline_id).
+ * Each person who joins is worth 1, shared among their recruiters by commission split, or given whole to the
+ * upline when there is no split. See src/lib/recruitScore.js.
  * Returns ranked list with recruiter info and their recruits.
  */
 export async function fetchRecruitmentLeaderboard() {
@@ -17,79 +19,43 @@ export async function fetchRecruitmentLeaderboard() {
   const db = admin.firestore();
 
   try {
-    // Fetch all agents in the agency
-    const agentsSnap = await db.collection('agents')
-      .where('agency_id', '==', caller.agencyId)
-      .get();
+    const [agentsSnap, splits] = await Promise.all([
+      db.collection('agents').where('agency_id', '==', caller.agencyId).get(),
+      loadSplits(db, caller.agencyId),
+    ]);
 
-    const agentMap = {};
-    const recruitCounts = {};
-
+    const agentMap = {}; const people = [];
     agentsSnap.forEach(doc => {
       const d = doc.data();
-      agentMap[doc.id] = {
-        id: doc.id,
-        name: getDisplayName(d) || d.preferred_name || d.email || 'Unknown',
-        email: d.email || '',
-        nxtId: d.nxt_id || null,
-        photoUrl: d.photo_url || null,
-        role: d.role || 'agent',
-        isOwner: !!d.is_owner,
-        status: d.status || 'unknown',
-        joinedAt: d.created_at || d.onboarding_completed_at || null,
-      };
-
-      // Count recruits by upline_id
-      const uplineId = d.upline_id;
-      if (uplineId) {
-        if (!recruitCounts[uplineId]) recruitCounts[uplineId] = [];
-        recruitCounts[uplineId].push({
-          id: doc.id,
-          name: getDisplayName(d) || d.preferred_name || d.email || 'Unknown',
-          status: d.status || 'unknown',
-          joinedAt: d.created_at || d.onboarding_completed_at || null,
-        });
-      }
+      const name = getDisplayName(d) || d.preferred_name || d.email || 'Unknown';
+      const joinedAt = d.created_at || d.onboarding_completed_at || null;
+      agentMap[doc.id] = { id: doc.id, name, email: d.email || '', nxtId: d.nxt_id || null, photoUrl: d.photo_url || null, role: d.role || 'agent', isOwner: !!d.is_owner, status: d.status || 'unknown', joinedAt };
+      people.push({ id: doc.id, uplineId: d.upline_id || null, name, status: d.status || 'unknown', joinedAt });
     });
 
-    // Build leaderboard: exclude agency owner so agents see real competition
-    const leaderboard = Object.entries(recruitCounts)
-      .filter(([recruiterId]) => agentMap[recruiterId] && !agentMap[recruiterId].isOwner)
-      .map(([recruiterId, recruits]) => ({
-        ...agentMap[recruiterId],
-        recruitCount: recruits.length,
-        activeRecruits: recruits.filter(r => r.status === 'active').length,
-        recruits: recruits
-          .sort((a, b) => (b.joinedAt || '').localeCompare(a.joinedAt || ''))
-          .slice(0, 10), // latest 10 for display
-      }))
-      .sort((a, b) => b.recruitCount - a.recruitCount);
+    // Each recruit is worth 1, shared by commission split (see src/lib/recruitScore.js).
+    const shares = recruitShares(people, splits);
+    const onBoard = [...shares.entries()].filter(([recruiterId]) => agentMap[recruiterId] && !agentMap[recruiterId].isOwner); // the agency owner is left off so agents see real competition
+    const newestFirst = (a, b) => (b.joinedAt || '').localeCompare(a.joinedAt || '');
+    const tidy = (r) => ({ ...r, share: Math.round(r.share * 100) / 100 });
 
-    // Also compute this month's recruits for "This Month" highlight
+    const leaderboard = onBoard.map(([recruiterId, recruits]) => ({
+      ...agentMap[recruiterId],
+      recruitCount: scoreOf(recruits),                                  // the score: can be 2.5 or 3.25
+      peopleCount: recruits.length,                                     // how many people they had a hand in
+      activeRecruits: scoreOf(recruits.filter(r => r.status === 'active')),
+      recruits: [...recruits].sort(newestFirst).slice(0, 10).map(tidy), // latest 10 for display
+    })).sort((a, b) => b.recruitCount - a.recruitCount || a.name.localeCompare(b.name));
+
     const now = new Date();
     const monthStart = new Date(now.getFullYear(), now.getMonth(), 1).toISOString();
+    const monthlyLeaderboard = onBoard.map(([recruiterId, recruits]) => {
+      const thisMonth = recruits.filter(r => r.joinedAt && r.joinedAt >= monthStart);
+      return { ...agentMap[recruiterId], recruitCount: scoreOf(thisMonth), peopleCount: thisMonth.length, recruits: thisMonth.sort(newestFirst).map(tidy) };
+    }).filter(r => r.recruitCount > 0).sort((a, b) => b.recruitCount - a.recruitCount || a.name.localeCompare(b.name));
 
-    const monthlyLeaderboard = Object.entries(recruitCounts)
-      .filter(([recruiterId]) => agentMap[recruiterId] && !agentMap[recruiterId].isOwner)
-      .map(([recruiterId, recruits]) => {
-        const thisMonthRecruits = recruits.filter(r => r.joinedAt && r.joinedAt >= monthStart);
-        return {
-          ...agentMap[recruiterId],
-          recruitCount: thisMonthRecruits.length,
-          recruits: thisMonthRecruits,
-        };
-      })
-      .filter(r => r.recruitCount > 0)
-      .sort((a, b) => b.recruitCount - a.recruitCount);
-
-    return {
-      success: true,
-      leaderboard,
-      monthlyLeaderboard,
-      totalAgents: agentsSnap.size,
-    };
+    return { success: true, leaderboard, monthlyLeaderboard, totalAgents: agentsSnap.size };
   } catch (error) {
-
     return { success: false, error: error.message };
   }
 }
@@ -105,37 +71,20 @@ export async function fetchTopRecruiters() {
   const db = admin.firestore();
 
   try {
-    const agentsSnap = await db.collection('agents')
-      .where('agency_id', '==', caller.agencyId)
-      .get();
-
-    const agentMap = {};
-    const recruitCounts = {};
-
+    const [agentsSnap, splits] = await Promise.all([
+      db.collection('agents').where('agency_id', '==', caller.agencyId).get(),
+      loadSplits(db, caller.agencyId),
+    ]);
+    const agentMap = {}; const people = [];
     agentsSnap.forEach(doc => {
       const d = doc.data();
-      agentMap[doc.id] = {
-        name: getDisplayName(d) || d.preferred_name || d.email || 'Unknown',
-        photoUrl: d.photo_url || null,
-        nxtId: d.nxt_id || null,
-        isOwner: !!d.is_owner,
-      };
-
-      const uplineId = d.upline_id;
-      if (uplineId) {
-        recruitCounts[uplineId] = (recruitCounts[uplineId] || 0) + 1;
-      }
+      const name = getDisplayName(d) || d.preferred_name || d.email || 'Unknown';
+      agentMap[doc.id] = { name, photoUrl: d.photo_url || null, nxtId: d.nxt_id || null, isOwner: !!d.is_owner };
+      people.push({ id: doc.id, uplineId: d.upline_id || null, name, status: d.status || 'unknown', joinedAt: d.created_at || null });
     });
-
-    const topRecruiters = Object.entries(recruitCounts)
+    const topRecruiters = [...recruitShares(people, splits).entries()]
       .filter(([id]) => agentMap[id] && !agentMap[id].isOwner)
-      .map(([id, count]) => ({
-        id,
-        name: agentMap[id].name,
-        photoUrl: agentMap[id].photoUrl,
-        nxtId: agentMap[id].nxtId,
-        count,
-      }))
+      .map(([id, recruits]) => ({ id, name: agentMap[id].name, photoUrl: agentMap[id].photoUrl, nxtId: agentMap[id].nxtId, count: scoreOf(recruits) }))
       .sort((a, b) => b.count - a.count)
       .slice(0, 5);
 
