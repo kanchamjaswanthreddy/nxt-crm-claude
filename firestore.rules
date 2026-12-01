@@ -73,9 +73,9 @@ service cloud.firestore {
       
       function canAccessLead(data, agent) {
         return data.agencyId == agent.agency_id && (
+          // An agent reaches only their own leads; the owner and admins reach every lead in the agency.
           data.ownerAgentId == request.auth.uid ||
-          (data.ownerHierarchyPath != null && data.ownerHierarchyPath.matches('^' + agent.hierarchyPath + '/.*')) ||
-          (data.ownerAgentId == null && (agent.role == 'admin' || agent.role == 'manager'))
+          agent.role == 'admin' || agent.role == 'it_engineer' || agent.get('is_owner', false) == true
         );
       }
 

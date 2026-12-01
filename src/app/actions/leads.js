@@ -6,6 +6,11 @@ import { incrementAgentMetrics } from '@/app/actions/metrics';
 import { logActivity } from '@/lib/activityLogger';
 import { validateLengths, validateEmail, validatePhone, isRateLimited, FIELD_LIMITS } from '@/lib/validation';
 
+// Who may see or change a lead: the agent it belongs to, and the people who run the agency (owner, admin,
+// IT). Nobody else, including the owner's upline. Every action in this file goes through this one rule.
+const runsAgency = (caller) => caller.isOwner || caller.role === 'admin' || caller.role === 'it_engineer';
+const canUseLead = (caller, lead) => !!lead && lead.agencyId === caller.agencyId && (runsAgency(caller) || lead.ownerAgentId === caller.uid);
+
 export async function createLead(data) {
   let caller;
   try {
@@ -288,8 +293,8 @@ export async function updateLeadStatus(leadId, newStatus) {
       if (!leadSnap.exists) throw new Error("Lead not found");
       const currentLead = leadSnap.data();
 
-      // Verify the lead belongs to caller's agency
-      if (currentLead.agencyId !== caller.agencyId) throw new Error("Unauthorized");
+      // Only the lead's own agent, or the people who run the agency
+      if (!canUseLead(caller, currentLead)) throw new Error("Unauthorized");
 
       // Only update if status changed
       if (currentLead.status !== newStatus) {
@@ -337,7 +342,7 @@ export async function addLeadNote(leadId, body) {
     // Verify the lead belongs to caller's agency
     const leadSnap = await db.collection('leads').doc(leadId).get();
     if (!leadSnap.exists) return { success: false, error: 'Lead not found.' };
-    if (leadSnap.data().agencyId !== caller.agencyId) return { success: false, error: 'Unauthorized' };
+    if (!canUseLead(caller, leadSnap.data())) return { success: false, error: 'Unauthorized' };
 
     const noteRef = db.collection('leadNotes').doc();
     await noteRef.set({
@@ -512,7 +517,7 @@ export async function updateLeadFields(leadId, fields) {
     // Verify the lead belongs to caller's agency
     const leadSnap = await db.collection('leads').doc(leadId).get();
     if (!leadSnap.exists) return { success: false, error: 'Lead not found.' };
-    if (leadSnap.data().agencyId !== caller.agencyId) return { success: false, error: 'Unauthorized' };
+    if (!canUseLead(caller, leadSnap.data())) return { success: false, error: 'Unauthorized' };
 
     await db.collection('leads').doc(leadId).update({
       firstName,
@@ -703,11 +708,11 @@ export async function fetchLeads(hierarchyPath) {
       // Apply visibility rules
       let canSee = false;
 
+      // An agent sees only their own leads. The owner and admins see every lead in the agency,
+      // including ones not yet given to anyone, so they can assign and manage them.
       if (data.ownerAgentId === caller.uid) {
         canSee = true;
-      } else if (data.ownerHierarchyPath && hierarchyPath && data.ownerHierarchyPath.startsWith(hierarchyPath + '/')) {
-        canSee = true;
-      } else if (!data.ownerAgentId && isPrivileged) {
+      } else if (isPrivileged) {
         canSee = true;
       }
 
@@ -732,6 +737,28 @@ export async function fetchLeads(hierarchyPath) {
 }
 
 /**
+ * One lead with its notes, read on the server. The lead page uses this for the owner and admins when the
+ * browser is not allowed to read the lead directly, so they can open any lead in the agency.
+ */
+export async function fetchLeadForStaff(leadId) {
+  let caller;
+  try { caller = await requireUser(); } catch { return { success: false, error: 'Unauthorized' }; }
+  if (!runsAgency(caller)) return { success: false, error: 'Unauthorized' };
+  try {
+    const db = getAdminApp().firestore();
+    const snap = await db.collection('leads').doc(String(leadId)).get();
+    if (!snap.exists) return { success: false, error: 'Lead not found.' };
+    if (!canUseLead(caller, snap.data())) return { success: false, error: 'Unauthorized' };
+    const iso = (v) => (v?.toDate ? v.toDate().toISOString() : null);
+    const d = snap.data();
+    const lead = { ...d, id: snap.id, createdAt: iso(d.createdAt), updatedAt: iso(d.updatedAt), lastContactedAt: iso(d.lastContactedAt), dateOfBirth: d.dateOfBirth?.toDate ? iso(d.dateOfBirth) : (d.dateOfBirth || null) };
+    const notesSnap = await db.collection('leadNotes').where('leadId', '==', snap.id).get();
+    const notes = notesSnap.docs.map(n => ({ id: n.id, leadId: snap.id, authorAgentId: n.data().authorAgentId || null, body: n.data().body || '', createdAt: iso(n.data().createdAt) }));
+    return { success: true, lead: JSON.parse(JSON.stringify(lead)), notes };
+  } catch (error) { return { success: false, error: error.message }; }
+}
+
+/**
  * Bulk update status for multiple leads.
  */
 export async function bulkUpdateLeadStatus(leadIds, newStatus) {
@@ -752,7 +779,7 @@ export async function bulkUpdateLeadStatus(leadIds, newStatus) {
       const snap = await ref.get();
       if (!snap.exists) continue;
       const data = snap.data();
-      if (data.agencyId !== caller.agencyId) continue;
+      if (!canUseLead(caller, data)) continue;
       batch.update(ref, { status: newStatus, updatedAt: admin.firestore.FieldValue.serverTimestamp() });
       updated++;
     }
@@ -784,7 +811,7 @@ export async function bulkDeleteLeads(leadIds) {
       const snap = await ref.get();
       if (!snap.exists) continue;
       const data = snap.data();
-      if (data.agencyId !== caller.agencyId) continue;
+      if (!canUseLead(caller, data)) continue;
       batch.delete(ref);
       deleted++;
     }

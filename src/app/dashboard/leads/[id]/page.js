@@ -7,7 +7,7 @@ import { useRouter } from 'next/navigation';
 import { db } from '@/lib/firebase/clientApp';
 import { doc, getDoc, collection, query, where, getDocs, onSnapshot } from 'firebase/firestore';
 import { useUser } from '@/context/UserContext';
-import { reassignLead, addLeadNote, updateLeadStatus, updateLeadFields, exportContactData, anonymizeContact } from '@/app/actions/leads';
+import { fetchLeadForStaff, reassignLead, addLeadNote, updateLeadStatus, updateLeadFields, exportContactData, anonymizeContact } from '@/app/actions/leads';
 import { createTask, updateTaskStatus } from '@/app/actions/tasks';
 import Card from '@/components/ui/Card';
 import Button from '@/components/ui/Button';
@@ -54,11 +54,19 @@ export default function LeadDetailPage({ params }) {
   useEffect(() => {
     if (!userProfile || !id) return;
 
+    let stopped = false; let staffTimer = null;
+
     // Listen to Lead
     const leadRef = doc(db, 'leads', id);
     const unsubLead = onSnapshot(leadRef, (docSnap) => {
       if (docSnap.exists()) {
         const data = docSnap.data();
+        // A lead opens only for the agent it belongs to, and for the owner and admins.
+        const runsAgency = userProfile.is_owner === true || userProfile.role === 'admin' || userProfile.role === 'it_engineer';
+        if (!runsAgency && data.ownerAgentId !== userProfile.uid) {
+          setLead(null); setLoadError('This lead belongs to another agent, so you cannot open it.'); setIsLoading(false);
+          return;
+        }
         setLead({ id: docSnap.id, ...data });
         setEditForm({
           firstName: data.firstName,
@@ -71,6 +79,25 @@ export default function LeadDetailPage({ params }) {
       }
       setIsLoading(false);
     }, (error) => {
+      // The owner and admins may open any lead. When the browser is not allowed to read it directly,
+      // it is read through the server instead and refreshed every few seconds.
+      const runsAgency = userProfile.is_owner === true || userProfile.role === 'admin' || userProfile.role === 'it_engineer';
+      if (error?.code === 'permission-denied' && runsAgency) {
+        const stamp = (v) => (v ? { toDate: () => new Date(v), toMillis: () => new Date(v).getTime() } : null);
+        let first = true;
+        const pull = async () => {
+          const r = await fetchLeadForStaff(id).catch(() => ({ success: false }));
+          if (stopped) return;
+          if (!r.success) { if (first) { setLoadError(r.error === 'Unauthorized' ? 'You do not have permission to view this lead.' : (r.error || 'Failed to load lead.')); setIsLoading(false); } return; }
+          const data = { ...r.lead, createdAt: stamp(r.lead.createdAt), updatedAt: stamp(r.lead.updatedAt), lastContactedAt: stamp(r.lead.lastContactedAt) };
+          setLead(data);
+          if (first) setEditForm({ firstName: data.firstName, lastName: data.lastName, email: data.email || '', phone: data.phone || '' });
+          setNotes(r.notes.map(n => ({ ...n, createdAt: stamp(n.createdAt) })).sort((a, b) => (b.createdAt?.toMillis() || 0) - (a.createdAt?.toMillis() || 0)));
+          setIsLoading(false); first = false;
+        };
+        pull(); staffTimer = setInterval(pull, 8000);
+        return;
+      }
       console.error('[LeadDetail] onSnapshot error:', error);
       setLoadError(error?.code === 'permission-denied'
         ? 'You do not have permission to view this lead.'
@@ -96,7 +123,7 @@ export default function LeadDetailPage({ params }) {
     };
     fetchNotes();
 
-    return () => unsubLead();
+    return () => { stopped = true; if (staffTimer) clearInterval(staffTimer); unsubLead(); };
   }, [id, userProfile, router]);
 
   const handleStatusChange = async (newStatus) => {
