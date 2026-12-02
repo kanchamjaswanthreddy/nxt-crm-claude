@@ -3,6 +3,7 @@
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 import React, { useEffect, useMemo, useState } from 'react';
 import PageHeader from '@/components/ui/PageHeader';
+import { COMPANY_DOCS } from '@/lib/companyDocs';
 import SegTabs from '@/components/ui/SegTabs';
 import { fetchCarrierOptions, fetchCarrierContacts, fetchProcessingTimes } from '@/app/actions/carrierDirectory';
 import s from './carrierResources.module.css';
@@ -103,6 +104,10 @@ export default function CarrierResourcesPage() {
   return (
     <div>
       <PageHeader title="Carrier Resources" subtitle="Carrier contacts and how long each carrier takes to review new business." />
+      <p style={{ margin: '0 0 16px', fontSize: '15px', color: 'var(--text-secondary)' }}>
+        Client on a green card or visa? Check which carrier fits before you quote:{' '}
+        <a href={COMPANY_DOCS.immigration.url} target="_blank" rel="noopener noreferrer" style={{ color: 'var(--brand-navy)', fontWeight: 600, textDecoration: 'underline' }}>{COMPANY_DOCS.immigration.title}</a> (PDF).
+      </p>
 
       <div className={s.viewTabs}>
         <SegTabs label="Carrier resources" value={view} onChange={setView} tabs={[

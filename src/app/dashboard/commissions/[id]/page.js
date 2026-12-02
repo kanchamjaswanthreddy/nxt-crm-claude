@@ -5,14 +5,17 @@ import BackLink from '@/components/ui/BackLink';
 import { fetchAgentDirectory } from '@/app/actions/directory';
 import { useRouter, useParams } from 'next/navigation';
 import { useUser } from '@/context/UserContext';
-import { db } from '@/lib/firebase/clientApp';
-import { doc, getDoc, collection, query, where, getDocs } from 'firebase/firestore';
+import { fetchCommissionDetail } from '@/app/actions/commissions';
 import Card from '@/components/ui/Card';
 import Button from '@/components/ui/Button';
 import PageHeader from '@/components/ui/PageHeader';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 import EmptyState from '@/components/ui/EmptyState';
 import CommissionWaterfall from '@/components/CommissionWaterfall';
+import ChargebackModal from '@/components/chargebacks/ChargebackModal';
+import { fetchCommissionChargebacks } from '@/app/actions/chargebacks';
+import { reasonLabel } from '@/lib/chargebacks';
+import Link from 'next/link';
 
 const dn = (a) => [a?.first_name, a?.middle_name, a?.last_name].filter(Boolean).join(' ') || a?.full_name || a?.name || a?.email || '';
 
@@ -26,6 +29,13 @@ export default function CommissionDetail() {
   const [deal, setDeal] = useState(null);
   const [carrier, setCarrier] = useState(null);
   const [agent, setAgent] = useState(null);
+  const [charge, setCharge] = useState({ canRecord: false, chargebacks: [] });   // chargebacks on this policy
+  const [recording, setRecording] = useState(false);
+  const loadCharge = useCallback(() => {
+    if (!params.id) return;
+    fetchCommissionChargebacks(params.id).catch(() => ({ success: false })).then(r => { if (r.success) setCharge(r); });
+  }, [params.id]);
+  useEffect(() => { loadCharge(); }, [loadCharge]);
   const [isLoading, setIsLoading] = useState(true);
 
   const loadData = useCallback(async () => {
@@ -33,50 +43,12 @@ export default function CommissionDetail() {
     setIsLoading(true);
     try {
       const commissionId = params.id;
-      const commRef = doc(db, 'commissions', commissionId);
-      const commSnap = await getDoc(commRef);
-
-      if (!commSnap.exists()) {
-        router.push('/dashboard/commissions');
-        return;
-      }
-
-      const commData = commSnap.data();
-      // Security check: Must be admin OR the agent OR in agent's upline
-      if (
-        userProfile.role !== 'admin' && userProfile.role !== 'it_engineer' &&
-        commData.agentId !== userProfile.uid &&
-        !(commData.agentHierarchyPath && commData.agentHierarchyPath.startsWith(userProfile.hierarchyPath + '/'))
-      ) {
-        router.push('/dashboard/commissions');
-        return;
-      }
-
-      setCommission({ id: commSnap.id, ...commData });
-
-      // Fetch Deal
-      if (commData.dealId) {
-        const dealSnap = await getDoc(doc(db, 'deals', commData.dealId));
-        if (dealSnap.exists()) setDeal({ id: dealSnap.id, ...dealSnap.data() });
-      }
-
-      // Fetch Carrier
-      if (commData.carrierId) {
-        const carSnap = await getDoc(doc(db, 'carriers', commData.carrierId));
-        if (carSnap.exists()) setCarrier({ id: carSnap.id, ...carSnap.data() });
-      }
-
-      // Fetch Agent
-      if (commData.agentId) {
-        const agSnap = await getDoc(doc(db, 'agents', commData.agentId));
-        if (agSnap.exists()) setAgent({ id: agSnap.id, ...agSnap.data() });
-      }
-
-      // Fetch Overrides linked to this commission
-      const overrideQuery = query(collection(db, 'commissionOverrides'), where('originatingCommissionId', '==', commissionId));
-      const overrideSnap = await getDocs(overrideQuery);
-      let oList = [];
-      overrideSnap.forEach(d => oList.push({ id: d.id, ...d.data() }));
+      // Everything comes from the server, which checks who may see this commission.
+      const res = await fetchCommissionDetail(commissionId);
+      if (!res.success) { setIsLoading(false); return; }
+      setCommission(res.commission);
+      setDeal(res.deal); setCarrier(res.carrier); setAgent(res.agent);
+      let oList = res.overrides;
       // Names and levels for the split view (display only). If a profile cannot be read, the ID is shown.
       if (oList.length > 0) {
         const dir = await fetchAgentDirectory();
@@ -90,7 +62,7 @@ export default function CommissionDetail() {
       // silenced
     }
     setIsLoading(false);
-  }, [userProfile, params.id, router]);
+  }, [userProfile, params.id]);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -131,6 +103,36 @@ export default function CommissionDetail() {
           </span>
         }
       />
+
+      {(charge.chargebacks.length > 0 || charge.canRecord) && (
+        <div style={{ marginBottom: 'var(--space-3)', padding: '16px 20px', borderRadius: 20, background: charge.chargebacks.some(c => c.status === 'open') ? '#FEF3F2' : '#fff', boxShadow: charge.chargebacks.some(c => c.status === 'open') ? 'none' : 'var(--shadow-card)' }}>
+          <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+            <div style={{ flex: '1 1 320px' }}>
+              <p style={{ margin: 0, fontSize: 17, fontWeight: 600, color: charge.chargebacks.some(c => c.status === 'open') ? '#B42318' : 'var(--brand-navy)' }}>
+                {charge.chargebacks.length > 0 ? 'This policy has been charged back' : 'No chargeback on this policy'}
+              </p>
+              <p style={{ margin: '2px 0 0', fontSize: 15, color: 'var(--text-secondary)' }}>
+                {charge.chargebacks.some(c => c.status === 'open') ? 'The client cancelled after the commission was paid, so it has to be paid back.' : charge.chargebacks.length > 0 ? 'A chargeback was recorded on this policy and has since been waived.' : 'If the client cancels after the commission was paid, record the chargeback here.'}
+              </p>
+            </div>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              {charge.chargebacks.length > 0 && <Link className="nxt-btn nxt-btn-sm" href={charge.canRecord ? '/dashboard/admin/chargebacks' : '/dashboard/commissions/statement'}>{charge.canRecord ? 'All Chargebacks' : 'My Statement'}</Link>}
+              {charge.canRecord && <button type="button" className="nxt-btn nxt-btn-sm nxt-btn-primary" onClick={() => setRecording(true)}>Record a Chargeback</button>}
+            </div>
+          </div>
+          {charge.chargebacks.length > 0 && (
+            <ul style={{ listStyle: 'none', margin: '12px 0 0', padding: 0, display: 'grid', gap: 6 }}>
+              {charge.chargebacks.map(c => (
+                <li key={c.id} style={{ display: 'flex', justifyContent: 'space-between', gap: 16, padding: '10px 14px', borderRadius: 12, background: '#fff', fontSize: 15 }}>
+                  <span><b style={{ color: 'var(--brand-navy)' }}>{c.agentName}</b>, {c.kind === 'override' ? 'override' : 'commission'}. {reasonLabel(c.reason)}{c.day ? `, ${new Date(`${c.day}T12:00:00`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}` : ''}{c.status === 'waived' ? ' (waived)' : ''}</span>
+                  <b style={{ color: c.status === 'open' ? '#B42318' : 'var(--text-secondary)', fontVariantNumeric: 'tabular-nums', textDecoration: c.status === 'waived' ? 'line-through' : 'none' }}>-{formatCurrency(c.amount)}</b>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+      <ChargebackModal isOpen={recording} onClose={() => setRecording(false)} commissionId={commission.id} onSaved={loadCharge} />
 
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 'var(--space-3)', marginBottom: 'var(--space-3)' }}>
         <Card>

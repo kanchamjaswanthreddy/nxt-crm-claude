@@ -62,3 +62,5 @@
 
 .titleField { display: grid; gap: 6px; }
 .titleField span { font-size: 14.5px; font-weight: 500; color: #5F5C56; }
+
+.hint a, .warn a { color: #0C1022; font-weight: 600; text-decoration: underline; text-underline-offset: 2px; }

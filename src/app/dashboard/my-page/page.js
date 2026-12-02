@@ -5,6 +5,7 @@ import PageHeader from '@/components/ui/PageHeader';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 import { useToast } from '@/components/ui/Toast';
 import { fetchMyAgentPage, submitAgentPage, saveAgentSocials } from '@/app/actions/agentPage';
+import { COMPANY_DOCS, protectedTitleIn } from '@/lib/companyDocs';
 import s from './myPage.module.css';
 
 // The agent's own public page: photo, bio and contact details. Sending the form closes the
@@ -152,6 +153,9 @@ export default function MyPublicPage() {
                 <input type="text" maxLength={60} value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} placeholder={account.title} />
               </label>
               <p className={s.hint}>Write your own title, for example “Financial Associate”. Use one that is true for your licence and role: an admin checks it before your page goes live. Leave it empty to use “{account.title}”.</p>
+              {protectedTitleIn(form.title) && (
+                <p className={s.warn} role="status">“{protectedTitleIn(form.title).replace(/\b\w/g, c => c.toUpperCase())}” is a protected title. Use it only if you hold the licence, registration or credential for it. See section 5 of the <a href={COMPANY_DOCS.socialMedia.url} target="_blank" rel="noopener noreferrer">{COMPANY_DOCS.socialMedia.title}</a>.</p>
+              )}
             </div>
 
             <label className={s.block}>
@@ -192,6 +196,7 @@ export default function MyPublicPage() {
           <div className={s.block}>
             <h3>Your Social Profiles <em>optional</em></h3>
             <p className={s.hint}>Add the ones you use for work. Only the ones you fill in show on your page, as round buttons beside your contact details. No approval is needed: they appear as soon as you save. To take one off, clear its box and save.</p>
+            <p className={s.hint}>Your profiles represent you and NXT. Name them as the <a href={COMPANY_DOCS.socialMedia.url} target="_blank" rel="noopener noreferrer">{COMPANY_DOCS.socialMedia.title}</a> (PDF) says, and get approval before posting anything that uses the NXT name or logo.</p>
           </div>
           <fieldset disabled={locked || socialSaving} className={s.socials}>
             {data.networks.map(n => (

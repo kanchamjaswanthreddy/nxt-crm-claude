@@ -4,6 +4,9 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import { useUser } from '@/context/UserContext';
 import { fetchCommissions, fetchCommissionOverrides, fetchCarriers } from '@/app/actions/commissions';
+import { fetchMyChargebackSummary } from '@/app/actions/chargebacks';
+import { reasonLabel } from '@/lib/chargebacks';
+import Link from 'next/link';
 import { useToast } from '@/components/ui/Toast';
 import PageHeader from '@/components/ui/PageHeader';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
@@ -17,6 +20,7 @@ export default function CommissionsHub() {
   const [commissions, setCommissions] = useState([]);
   const [overrides, setOverrides] = useState([]);
   const [carriers, setCarriers] = useState([]);
+  const [charge, setCharge] = useState({ chargebacks: [], owed: 0 });   // what this agent owes back
   const [isLoading, setIsLoading] = useState(true);
   
   const [activeTab, setActiveTab] = useState('my'); // 'my' or 'overrides'
@@ -25,11 +29,13 @@ export default function CommissionsHub() {
     if (!userProfile) return;
     setIsLoading(true);
     try {
-      const [cRes, oRes, carRes] = await Promise.all([
+      const [cRes, oRes, carRes, cbRes] = await Promise.all([
         fetchCommissions(userProfile.hierarchyPath, 'my'),
         fetchCommissionOverrides(userProfile.hierarchyPath, 'my'),
-        fetchCarriers()
+        fetchCarriers(),
+        fetchMyChargebackSummary().catch(() => ({ success: false })),
       ]);
+      if (cbRes.success) setCharge(cbRes);
       if (cRes.success) setCommissions(cRes.commissions);
       if (oRes.success) setOverrides(oRes.overrides);
       if (carRes.success) setCarriers(carRes.carriers);
@@ -74,7 +80,15 @@ export default function CommissionsHub() {
 
   return (
     <div className={st.page}>
-      <PageHeader title="Commissions" subtitle="What you have earned from your own sales and from your team" />
+      <PageHeader title="Commissions" subtitle="What you have earned from your own sales and from your team"
+        actions={<Link className="nxt-btn" href="/dashboard/commissions/statement">My Statement</Link>} />
+
+      {charge.owed > 0 && (
+        <div className={st.owedBar} role="status">
+          <span><b>You owe {formatCurrency(charge.owed)} back in chargebacks.</b> A client cancelled a policy after its commission was paid, so that commission has to be returned.</span>
+          <Link className="nxt-btn nxt-btn-sm" href="/dashboard/commissions/statement">See the Details</Link>
+        </div>
+      )}
 
       <div className={st.hero}>
         <section className={st.paid}>
@@ -112,6 +126,11 @@ export default function CommissionsHub() {
         <button type="button" role="tab" aria-selected={activeTab === 'overrides'} className={st.tab} onClick={() => setActiveTab('overrides')}>
           My overrides <b>{overrides.length}</b>
         </button>
+        {charge.chargebacks.length > 0 && (
+          <button type="button" role="tab" aria-selected={activeTab === 'chargebacks'} className={st.tab} onClick={() => setActiveTab('chargebacks')}>
+            Chargebacks <b>{charge.chargebacks.length}</b>
+          </button>
+        )}
       </div>
 
       {activeTab === 'my' && (
@@ -144,6 +163,25 @@ export default function CommissionsHub() {
             ))}
           </ul>
         )
+      )}
+
+      {activeTab === 'chargebacks' && (
+        <ul className={st.list}>
+          {charge.chargebacks.map((c, i) => (
+            <li key={c.id} style={{ animationDelay: `${Math.min(i, 10) * 45}ms` }}>
+              <button type="button" className={st.row} onClick={() => router.push(c.commissionId && c.kind === 'commission' ? `/dashboard/commissions/${c.commissionId}` : '/dashboard/commissions/statement')}>
+                <span className={st.cellMain}>
+                  <b>{c.carrierName || 'Chargeback'}</b>
+                  <small>{[c.policyNumber && `Policy ${c.policyNumber}`, c.insuredName].filter(Boolean).join(', ') || (c.kind === 'override' ? 'Override on a team sale' : 'Commission')}</small>
+                </span>
+                <span className={st.cellRate}><small>{reasonLabel(c.reason)}</small></span>
+                <span className={st.cellAmt} data-neg={c.status === 'open' || undefined}>-{formatCurrency(c.amount)}</span>
+                <span className={st.pill} data-owed={c.status === 'open' || undefined}>{c.status === 'open' ? 'Owed' : 'Waived'}</span>
+                <span className={st.go}>See it</span>
+              </button>
+            </li>
+          ))}
+        </ul>
       )}
 
       {activeTab === 'overrides' && (

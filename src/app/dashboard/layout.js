@@ -318,6 +318,7 @@ function DashboardLayoutInner({ children }) {
               activePaths={['/dashboard/commissions', '/dashboard/commission-distribution']}
             >
               {subLink('/dashboard/commissions', 'My Commissions')}
+              {subLink('/dashboard/commissions/statement', 'My Statement')}
               {subLink('/dashboard/business/insurance', 'Insurance')}
               {subLink('/dashboard/business/annuities', 'Annuities')}
               {subLink('/dashboard/business/trail', 'Trail')}
@@ -396,6 +397,7 @@ function DashboardLayoutInner({ children }) {
                   {subLink('/dashboard/admin/workboard', 'Work Board')}
                   {subLink('/dashboard/admin/announcements', 'Announcements')}
                   {subLink('/dashboard/admin/agent-pages', 'Agent Public Pages')}
+                  {subLink('/dashboard/admin/chargebacks', 'Chargebacks')}
                 </>
               )}
 

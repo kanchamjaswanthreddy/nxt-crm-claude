@@ -9,6 +9,7 @@ import ck from './checklist.module.css';
 import Card from '@/components/ui/Card';
 import Button from '@/components/ui/Button';
 import PageHeader from '@/components/ui/PageHeader';
+import { COMPANY_DOC_LIST } from '@/lib/companyDocs';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 import EmptyState from '@/components/ui/EmptyState';
 
@@ -255,6 +256,28 @@ export default function DocumentsManagerPage() {
         { label: 'Waiting for review', value: pendingCount, tone: pendingCount > 0 ? 'amber' : undefined },
         { label: 'Rejected', value: rejectedCount, tone: rejectedCount > 0 ? 'warn' : undefined },
       ]} />
+
+      {/* ── NXT policies and guides: the same for every agent, nothing to upload ── */}
+      <Card style={{ marginBottom: 'var(--space-3)' }}>
+        <h2 style={{ margin: 0, fontSize: '18px', fontWeight: 600, color: 'var(--brand-navy)' }}>NXT Policies and Guides</h2>
+        <p style={{ margin: '4px 0 var(--space-3) 0', fontSize: '15px', color: 'var(--text-secondary)' }}>
+          Read these before you market yourself or take an application. Nothing to upload here.
+        </p>
+        <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'grid', gap: '10px' }}>
+          {COMPANY_DOC_LIST.map(d => (
+            <li key={d.url} style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: '12px', padding: '14px 16px', border: '1px solid rgba(12,16,34,0.1)', borderRadius: '16px' }}>
+              <span style={{ flex: '1 1 320px', minWidth: 0 }}>
+                <strong style={{ display: 'block', fontSize: '16px', color: 'var(--brand-navy)' }}>{d.title}</strong>
+                <span style={{ fontSize: '14.5px', color: 'var(--text-secondary)' }}>{d.about} PDF, {d.pages} pages.</span>
+              </span>
+              <span style={{ display: 'flex', gap: '8px' }}>
+                <a className="nxt-btn nxt-btn-sm" href={d.url} target="_blank" rel="noopener noreferrer">Open</a>
+                <a className="nxt-btn nxt-btn-sm" href={d.url} download>Download</a>
+              </span>
+            </li>
+          ))}
+        </ul>
+      </Card>
 
       {/* ── Tax Forms Section ── */}
       <Card style={{ marginBottom: 'var(--space-3)' }}>

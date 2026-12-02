@@ -61,3 +61,10 @@
 .mixTitle { position: relative; margin: 0 0 10px; font-size: 14px; font-weight: 600; color: rgba(255, 255, 255, 0.74); }
 .paidValue { margin-bottom: 22px; }
 .mix { order: 0; }
+
+/* Chargebacks */
+.owedBar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 18px; margin-bottom: 18px; padding: 16px 20px; border-radius: 20px; background: #FEF3F2; font-size: 15.5px; line-height: 1.45; color: #0C1022; }
+.owedBar b { color: #B42318; }
+.owedBar span { flex: 1 1 320px; }
+.cellAmt[data-neg] { color: #B42318; }
+.pill[data-owed] { background: #FEE4E2; color: #B42318; }

@@ -11,6 +11,7 @@ import Card from '@/components/ui/Card';
 import Button from '@/components/ui/Button';
 import AgentSearchSelect from '@/components/AgentSearchSelect';
 import PageHeader from '@/components/ui/PageHeader';
+import { COMPANY_DOCS } from '@/lib/companyDocs';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 import EmptyState from '@/components/ui/EmptyState';
 
@@ -162,6 +163,10 @@ export default function ContractsPage() {
         title="Contracts & Appointments"
         actions={isAdmin ? <Button onClick={openAdd}>+ Add Contract</Button> : null}
       />
+      <p style={{ margin: '0 0 var(--space-3)', fontSize: '15px', color: 'var(--text-secondary)' }}>
+        Each carrier has its own rule on who can be appointed (SSN, ITIN or Tax ID). See the{' '}
+        <a href={COMPANY_DOCS.immigration.url} target="_blank" rel="noopener noreferrer" style={{ color: 'var(--brand-navy)', fontWeight: 600, textDecoration: 'underline' }}>{COMPANY_DOCS.immigration.title}</a> (PDF).
+      </p>
 
       {/* Loading indicator */}
       {!dataLoaded && (

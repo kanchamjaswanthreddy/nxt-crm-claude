@@ -605,3 +605,46 @@ export async function undoLastImport(importBatchId) {
     return { success: false, error: error.message };
   }
 }
+
+/**
+ * One commission with everything its page shows: the deal, carrier, writing agent and the overrides paid on it.
+ * Read on the server so it does not depend on what the browser is allowed to read. Open to: the writing agent,
+ * anyone above them in the hierarchy, anyone paid an override on it, and the owner, admins and IT.
+ */
+export async function fetchCommissionDetail(commissionId) {
+  let caller;
+  try { caller = await requireUser(); } catch { return { success: false, error: 'Unauthorized' }; }
+  const db = getAdminApp().firestore();
+  const iso = (v) => (v && typeof v.toDate === 'function' ? v.toDate().toISOString() : v || null);
+  try {
+    const snap = await db.collection('commissions').doc(String(commissionId || '')).get();
+    if (!snap.exists || snap.data().agencyId !== caller.agencyId) return { success: false, error: 'Not found' };
+    const c = snap.data();
+    const overridesSnap = await db.collection('commissionOverrides').where('originatingCommissionId', '==', snap.id).get();
+    const overrides = overridesSnap.docs.filter(d => d.data().agencyId === caller.agencyId && d.data().beneficiaryAgentId)
+      .map(d => ({ id: d.id, ...d.data(), createdAt: iso(d.data().createdAt), updatedAt: iso(d.data().updatedAt) }));
+
+    const privileged = caller.isOwner || caller.role === 'admin' || caller.role === 'it_engineer';
+    const allowed = privileged || c.agentId === caller.uid
+      || String(c.agentHierarchyPath || '').split('/').slice(0, -1).includes(caller.uid)
+      || overrides.some(o => o.beneficiaryAgentId === caller.uid);
+    if (!allowed) return { success: false, error: 'Not found' };
+
+    const [dealSnap, carrierSnap, agentSnap] = await Promise.all([
+      c.dealId ? db.collection('deals').doc(c.dealId).get() : null,
+      c.carrierId ? db.collection('carriers').doc(c.carrierId).get() : null,
+      c.agentId ? db.collection('agents').doc(c.agentId).get() : null,
+    ]);
+    const a = agentSnap && agentSnap.exists ? agentSnap.data() : null;
+    return {
+      success: true,
+      commission: { id: snap.id, ...c, createdAt: iso(c.createdAt), updatedAt: iso(c.updatedAt), actualPaidDate: iso(c.actualPaidDate), expectedPayDate: iso(c.expectedPayDate) },
+      deal: dealSnap && dealSnap.exists ? { id: dealSnap.id, policyNumber: dealSnap.data().policyNumber || null, policyType: dealSnap.data().policyType || null, status: dealSnap.data().status || null } : null,
+      carrier: carrierSnap && carrierSnap.exists ? { id: carrierSnap.id, name: carrierSnap.data().name || '' } : null,
+      agent: a ? { id: agentSnap.id, first_name: a.first_name || '', middle_name: a.middle_name || '', last_name: a.last_name || '', full_name: a.full_name || '', contractLevel: a.contractLevel ?? null } : null,
+      overrides,
+    };
+  } catch (error) {
+    return { success: false, error: error.message };
+  }
+}

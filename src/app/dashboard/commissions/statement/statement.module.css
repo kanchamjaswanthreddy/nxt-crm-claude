@@ -1,0 +1,10 @@
+.page { display: grid; gap: 18px; }
+.error { margin: 0 0 14px; padding: 12px 14px; border-radius: 12px; background: #FEF3F2; font-size: 15px; color: #912018; }
+.bar { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 14px; }
+.bar h1 { margin: 4px 0 0; font-size: 30px; font-weight: 650; letter-spacing: -0.03em; color: var(--brand-navy); }
+.back { font-size: 14.5px; font-weight: 600; color: #8A5A0B; text-decoration: underline; text-underline-offset: 3px; }
+.controls { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.periods { display: inline-flex; padding: 4px; border-radius: 999px; background: #EDEAE3; }
+.periods button { height: 36px; padding: 0 16px; border: 0; border-radius: 999px; background: transparent; font: inherit; font-size: 14.5px; font-weight: 600; color: #5F5C56; cursor: pointer; }
+.periods button[aria-pressed="true"] { background: #fff; color: #0C1022; box-shadow: 0 1px 3px rgba(12, 16, 34, .16); }
+.periods button:focus-visible { outline: 2px solid #E3A94A; outline-offset: 2px; }
