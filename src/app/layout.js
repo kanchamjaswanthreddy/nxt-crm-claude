@@ -1,9 +1,24 @@
 import InteractiveBackground from "@/components/ui/InteractiveBackground";
 import "./globals.css";
 
+const TITLE = 'NXT Financial Group | Agent Back Office';
+const DESCRIPTION = 'The back office for NXT Financial Group agents. Leads, clients, commissions, training and your team in one place.';
+
 export const metadata = {
-  title: "NXT Financial Group — Build Your Financial Legacy",
-  description: "Join a North American financial powerhouse. Experience the unique Tribrid MGA model designed for agent success.",
+  // metadataBase turns the picture path below into a full address, which link previews need.
+  metadataBase: new URL('https://crm.nxtfinancialgroup.com'),
+  title: TITLE,
+  description: DESCRIPTION,
+  // What WhatsApp, iMessage, Slack and others show when the link is shared.
+  openGraph: {
+    type: 'website',
+    siteName: 'NXT Financial Group',
+    title: TITLE,
+    description: DESCRIPTION,
+    url: '/',
+    images: [{ url: '/og-image.png', width: 1200, height: 630, alt: 'NXT Financial Group' }],
+  },
+  twitter: { card: 'summary_large_image', title: TITLE, description: DESCRIPTION, images: ['/og-image.png'] },
   icons: {
     icon: "/favicon.png",
     apple: "/favicon.png",
