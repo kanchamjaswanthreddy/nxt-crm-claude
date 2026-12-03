@@ -10,6 +10,7 @@ import Card from '@/components/ui/Card';
 import Button from '@/components/ui/Button';
 import PageHeader from '@/components/ui/PageHeader';
 import { COMPANY_DOC_LIST } from '@/lib/companyDocs';
+import { formatAgreementDate } from '@/lib/agreements';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 import EmptyState from '@/components/ui/EmptyState';
 
@@ -23,6 +24,12 @@ const STATUS_STYLES = {
   approved: { bg: 'rgba(47,168,79,0.1)', text: '#166534', label: 'Approved' },
   rejected: { bg: 'rgba(211,63,63,0.1)', text: '#B42318', label: 'Rejected' },
 };
+
+const MY_AGREEMENTS = [
+  ['ica', 'Independent Contractor Agreement (ICA)'],
+  ['aoa', 'Agent Ownership Agreement (AOA)'],
+  ['businessStandards', 'Business Standards'],
+];
 
 export default function DocumentsManagerPage() {
   const { userProfile } = useUser();
@@ -256,6 +263,40 @@ export default function DocumentsManagerPage() {
         { label: 'Waiting for review', value: pendingCount, tone: pendingCount > 0 ? 'amber' : undefined },
         { label: 'Rejected', value: rejectedCount, tone: rejectedCount > 0 ? 'warn' : undefined },
       ]} />
+
+      {/* ── The signed-in person's own signed agreements ── */}
+      {userProfile && (
+        <Card style={{ marginBottom: 'var(--space-3)' }}>
+          <h2 style={{ margin: 0, fontSize: '18px', fontWeight: 600, color: 'var(--brand-navy)' }}>My Signed Agreements</h2>
+          <p style={{ margin: '4px 0 var(--space-3) 0', fontSize: '15px', color: 'var(--text-secondary)' }}>
+            Your own signed copies. Only you and NXT admins can open them.
+          </p>
+          <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'grid', gap: '10px' }}>
+            {MY_AGREEMENTS.map(([key, title]) => {
+              const sig = userProfile.agreement?.[key];
+              const signedAt = sig?.signed_at ? new Date(sig.signed_at) : null;
+              const signed = !!sig && !!signedAt && !Number.isNaN(signedAt.getTime());
+              const href = `/api/documents/filled?agentId=${userProfile.uid}&doc=${key}`;
+              return (
+                <li key={key} style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: '12px', padding: '14px 16px', border: '1px solid rgba(12,16,34,0.1)', borderRadius: '16px' }}>
+                  <span style={{ flex: '1 1 320px', minWidth: 0 }}>
+                    <strong style={{ display: 'block', fontSize: '16px', color: 'var(--brand-navy)' }}>{title}</strong>
+                    <span style={{ fontSize: '14.5px', color: 'var(--text-secondary)' }}>
+                      {signed ? `Signed ${formatAgreementDate(signedAt)}` : 'Not signed yet'}
+                    </span>
+                  </span>
+                  {signed && (
+                    <span style={{ display: 'flex', gap: '8px' }}>
+                      <a className="nxt-btn nxt-btn-sm" href={href} target="_blank" rel="noopener noreferrer">Open</a>
+                      <a className="nxt-btn nxt-btn-sm" href={href} download={`NXT-${key}-signed.pdf`}>Download</a>
+                    </span>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        </Card>
+      )}
 
       {/* ── NXT policies and guides: the same for every agent, nothing to upload ── */}
       <Card style={{ marginBottom: 'var(--space-3)' }}>

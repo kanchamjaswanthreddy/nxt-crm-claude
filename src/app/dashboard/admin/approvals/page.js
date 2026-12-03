@@ -315,10 +315,10 @@ export default function AdminApprovalsPage() {
                             </>
                           ) : (
                             <>
-                              <a className="nxt-btn nxt-btn-sm" href="/documents/NXT_Independent_Contractor_Agreement_Revised.pdf" target="_blank" rel="noopener noreferrer">
+                              <a className="nxt-btn nxt-btn-sm" href="/api/documents/preview?doc=ica" target="_blank" rel="noopener noreferrer">
                                 View ICA PDF
                               </a>
-                              <a className="nxt-btn nxt-btn-sm" href="/documents/NXT_Agent_Ownership_Agreement_Revised.pdf" target="_blank" rel="noopener noreferrer">
+                              <a className="nxt-btn nxt-btn-sm" href="/api/documents/preview?doc=aoa" target="_blank" rel="noopener noreferrer">
                                 View AOA PDF
                               </a>
                               <a className="nxt-btn nxt-btn-sm" href="/documents/NXT_Business_Standards_Revised.pdf" target="_blank" rel="noopener noreferrer">

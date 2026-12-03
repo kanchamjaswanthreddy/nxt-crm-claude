@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getAdminApp } from '@/lib/firebase/adminApp';
 import { fillSignedPdf } from '@/lib/fillPdf';
+import { EFFECTIVE_DATE_START, effectiveDateFor, formatAgreementDate } from '@/lib/agreements';
 import { requireUserFromRequest } from '@/lib/serverAuth';
 
 const VALID_DOCS = ['ica', 'aoa', 'businessStandards'];
@@ -54,19 +55,19 @@ export async function GET(request) {
     }
 
     const sigData = agreement[doc];
-    const signedAt = sigData.signed_at
-      ? new Date(sigData.signed_at).toLocaleDateString('en-US', {
-          year: 'numeric',
-          month: 'long',
-          day: 'numeric',
-        })
-      : new Date().toLocaleDateString('en-US', {
+    // Agreements signed (or signed again) from EFFECTIVE_DATE_START onward give their dates in the
+    // agreements' time zone. Earlier ones keep the signature-line date exactly as before.
+    const signedAtDate = sigData.signed_at ? new Date(sigData.signed_at) : null;
+    const isCurrent = !!signedAtDate && !Number.isNaN(signedAtDate.getTime()) && signedAtDate >= EFFECTIVE_DATE_START;
+    const signedAt = isCurrent
+      ? formatAgreementDate(signedAtDate)
+      : (signedAtDate || new Date()).toLocaleDateString('en-US', {
           year: 'numeric',
           month: 'long',
           day: 'numeric',
         });
 
-    const pdfBytes = await fillSignedPdf(doc, sigData, signedAt);
+    const pdfBytes = await fillSignedPdf(doc, sigData, signedAt, effectiveDateFor(sigData));
 
     const docNames = {
       ica: 'ICA',

@@ -54,4 +54,5 @@ Licensing Materials/
 Photos/
 Screenshot*.png
 *.pdf
+!agreement-templates/*.pdf
 !public/**/*.pdf

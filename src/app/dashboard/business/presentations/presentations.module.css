@@ -1,0 +1,14 @@
+/* Presentations: the slide-deck library under Resources. */
+.blurb { margin: 0 0 20px; color: var(--text-secondary); }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 16px; margin: 0; padding: 0; list-style: none; }
+.card { display: flex; flex-direction: column; height: 100%; border-radius: 24px; overflow: hidden; background: #fff; border: 1px solid var(--border-color); text-decoration: none; transition: transform 0.5s var(--ease-out-expo), box-shadow 0.3s ease; }
+.card:hover { transform: translateY(-4px); box-shadow: 0 26px 50px -30px rgba(12, 16, 34, 0.45); opacity: 1; }
+.card:focus-visible { outline: 3px solid #E3A94A; outline-offset: 3px; }
+.thumb { display: block; aspect-ratio: 16 / 9; background-size: cover; background-position: center; border-bottom: 1px solid var(--border-color); }
+.cardBody { display: flex; flex-direction: column; gap: 8px; padding: 20px; flex: 1; }
+.meta { display: flex; align-items: center; gap: 10px; font-size: 13px; font-weight: 600; color: #8A5A0B; }
+.meta span + span::before { content: "·"; margin-right: 10px; color: var(--text-secondary); }
+.cardTitle { font-size: 20px; font-weight: 600; letter-spacing: -0.02em; line-height: 1.2; color: var(--brand-navy); }
+.cardSummary { font-size: 15px; line-height: 1.45; color: var(--text-secondary); }
+.cardOpen { margin-top: auto; padding-top: 10px; font-size: 14px; font-weight: 600; color: #8A5A0B; }
+.tips { margin: 22px 0 0; padding: 16px 20px; border-radius: 18px; background: #fff; border: 1px solid var(--border-color); font-size: 14px; line-height: 1.5; color: var(--text-secondary); }

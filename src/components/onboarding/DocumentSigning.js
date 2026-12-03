@@ -8,7 +8,7 @@ const DOCUMENTS = [
     id: 'ica',
     title: 'Independent Contractor Agreement',
     shortTitle: 'ICA',
-    pdfPath: '/documents/NXT_Independent_Contractor_Agreement_Revised.pdf',
+    pdfPath: '/api/documents/preview?doc=ica',
     description: 'This agreement establishes your independent contractor relationship with NXT World Holdings Inc., d/b/a NXT Financial Group.',
     companySignee: {
       name: 'Shiv Thakur',
@@ -22,7 +22,7 @@ const DOCUMENTS = [
     id: 'aoa',
     title: 'Agent Ownership Agreement',
     shortTitle: 'AOA',
-    pdfPath: '/documents/NXT_Agent_Ownership_Agreement_Revised.pdf',
+    pdfPath: '/api/documents/preview?doc=aoa',
     description: 'This agreement covers commissions, book of business ownership, compliance, and your rights and obligations as an Associate.',
     companySignee: {
       name: 'Shiv Thakur',

@@ -1,6 +1,7 @@
 import { PDFDocument, StandardFonts, rgb } from 'pdf-lib';
 import { readFile } from 'fs/promises';
 import { join } from 'path';
+import { AGREEMENT_TIME_ZONE, PRINTED_EFFECTIVE_DATE } from './agreements.js';
 
 const NAVY = rgb(0.06, 0.16, 0.32); // brand-navy
 const GRAY = rgb(0.1, 0.1, 0.1);
@@ -51,22 +52,113 @@ const FIELD_MAP = {
   },
 };
 
+// Path segments from the project root. The ICA and AOA use the copies without the printed
+// Effective Date (see below); the Business Standards has no date and is used as published.
 const PDF_FILES = {
-  ica: 'NXT_Independent_Contractor_Agreement_Revised.pdf',
-  aoa: 'NXT_Agent_Ownership_Agreement_Revised.pdf',
-  businessStandards: 'NXT_Business_Standards_Revised.pdf',
+  ica: ['agreement-templates', 'ica.pdf'],
+  aoa: ['agreement-templates', 'aoa.pdf'],
+  businessStandards: ['public', 'documents', 'NXT_Business_Standards_Revised.pdf'],
 };
+
+/**
+ * Effective Date of the ICA and AOA.
+ *
+ * The original PDFs have "21 OCTOBER, 2026" printed in their opening sentence. The copies in
+ * /agreement-templates have that date (and the rest of its second line) removed from page 1,
+ * and applyEffectiveDate() sets it again here. Which date an agreement gets is decided by
+ * effectiveDateFor() in src/lib/agreements.js.
+ */
+// Page 1, 11pt Times. dayX is where the day number sits at the end of line 1 ("... as of 21").
+const EFFECTIVE_DATE_MAP = {
+  ica: { dayX: 475.2 },
+  aoa: { dayX: 499.1 },
+};
+const ED_SIZE = 11;
+const ED_LEFT = 72.025;
+const ED_RIGHT = 536.4;    // right edge of the paragraph's widest line
+const ED_LINE1_Y = 656.95; // baseline of line 1
+const ED_LINE2_Y = 644.45; // baseline of line 2
+const BLACK = rgb(0, 0, 0);
+
+/** Day, month name and year of a date in the agreements' time zone. */
+export function effectiveDateParts(date, timeZone = AGREEMENT_TIME_ZONE) {
+  const parts = new Intl.DateTimeFormat('en-US', { timeZone, day: 'numeric', month: 'long', year: 'numeric' }).formatToParts(date);
+  const get = (type) => parts.find(p => p.type === type)?.value || '';
+  return { day: get('day'), month: get('month').toUpperCase(), year: get('year') };
+}
+
+// Width as the text is actually drawn. widthOfTextAtSize() on a whole string subtracts
+// kerning that drawText() does not apply, so measure glyph by glyph.
+function drawnWidth(text, font, size) {
+  let w = 0;
+  for (const ch of text) w += font.widthOfTextAtSize(ch, size);
+  return w;
+}
+
+/**
+ * Write the Effective Date into the opening sentence on page 1 of the ICA or AOA template:
+ * the day number at the end of line 1, then line 2 in full, in the document's face and size.
+ * Does nothing for documents without an Effective Date.
+ */
+export async function applyEffectiveDate(pdfDoc, docType, date) {
+  const map = EFFECTIVE_DATE_MAP[docType];
+  if (!map || !date) return;
+  const page = pdfDoc.getPage(0);
+  const regular = await pdfDoc.embedFont(StandardFonts.TimesRoman);
+  const bold = await pdfDoc.embedFont(StandardFonts.TimesRomanBold);
+  const { day, month, year } = effectiveDateParts(date);
+
+  page.drawText(day, { x: map.dayX, y: ED_LINE1_Y, size: ED_SIZE, font: regular, color: BLACK });
+
+  // Line 2. Each word is a list of [text, font] runs.
+  const words = [
+    [[`${month},`, regular]], [[year, regular]], [['(the', regular]],
+    [['"Effective', bold]], [['Date"', bold], ['),', regular]],
+    [['by', regular]], [['and', regular]], [['between', regular]],
+    [['NXT', bold]], [['WORLD', bold]], [['HOLDINGS', bold]], [['INC.', bold], [',', regular]],
+    [['a', regular]], [['Florida', regular]],
+  ];
+  const widthOf = (word) => word.reduce((w, [text, font]) => w + drawnWidth(text, font, ED_SIZE), 0);
+  const total = words.reduce((w, word) => w + widthOf(word), 0);
+  const gaps = words.length - 1;
+  let space = regular.widthOfTextAtSize(' ', ED_SIZE);
+  const room = ED_RIGHT - ED_LEFT;
+  if (total + gaps * space > room) space = (room - total) / gaps; // a long month name tightens the word spacing slightly
+
+  let x = ED_LEFT;
+  for (const word of words) {
+    for (const [text, font] of word) {
+      page.drawText(text, { x, y: ED_LINE2_Y, size: ED_SIZE, font, color: BLACK });
+      x += drawnWidth(text, font, ED_SIZE);
+    }
+    x += space;
+  }
+}
+
+async function loadTemplate(docType) {
+  return PDFDocument.load(await readFile(join(process.cwd(), ...PDF_FILES[docType])));
+}
+
+/**
+ * The unsigned document an agent reads before signing. For the ICA and AOA the
+ * Effective Date is the given day (today by default).
+ */
+export async function fillPreviewPdf(docType, date = new Date()) {
+  const pdfDoc = await loadTemplate(docType);
+  await applyEffectiveDate(pdfDoc, docType, date);
+  return pdfDoc.save();
+}
 
 /**
  * Fill a PDF with signature data and return the modified PDF bytes.
  * @param {'ica'|'aoa'|'businessStandards'} docType
  * @param {object} sigData - signature data from Firestore agreement object
  * @param {string} signedDate - formatted date string
+ * @param {Date} [effectiveDate] - Effective Date for the ICA and AOA; the originally printed date when omitted
  */
-export async function fillSignedPdf(docType, sigData, signedDate) {
-  const pdfPath = join(process.cwd(), 'public', 'documents', PDF_FILES[docType]);
-  const existingPdfBytes = await readFile(pdfPath);
-  const pdfDoc = await PDFDocument.load(existingPdfBytes);
+export async function fillSignedPdf(docType, sigData, signedDate, effectiveDate) {
+  const pdfDoc = await loadTemplate(docType);
+  await applyEffectiveDate(pdfDoc, docType, effectiveDate || PRINTED_EFFECTIVE_DATE);
 
   const fields = FIELD_MAP[docType];
   const page = pdfDoc.getPage(fields.sigPage);

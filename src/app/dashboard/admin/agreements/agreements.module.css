@@ -1,0 +1,20 @@
+/* Admin > Agreements: who has signed what. */
+.bar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 18px 0 14px; }
+.search { flex: 1; min-width: 220px; min-height: 44px; padding: 10px 16px; border: 1.5px solid var(--border-color); border-radius: 999px; background: #fff; font: inherit; font-size: 15px; color: var(--brand-navy); }
+.search:focus { outline: none; border-color: #E3A94A; box-shadow: 0 0 0 4px rgba(227, 169, 74, 0.22); }
+.empty { display: flex; flex-direction: column; gap: 4px; padding: 44px 24px; border-radius: 24px; background: #fff; border: 1px solid var(--border-color); text-align: center; color: var(--text-secondary); }
+.empty b { font-size: 18px; color: var(--brand-navy); }
+.tableWrap { overflow-x: auto; border-radius: 24px; background: #fff; border: 1px solid var(--border-color); }
+.table { width: 100%; min-width: 820px; border-collapse: collapse; font-size: 15px; }
+.table thead th { padding: 14px 16px; text-align: left; font-size: 13px; font-weight: 600; color: var(--text-secondary); border-bottom: 1px solid var(--border-color); white-space: nowrap; }
+.table tbody th, .table td { padding: 14px 16px; text-align: left; vertical-align: top; border-bottom: 1px solid var(--border-color); font-weight: 400; color: var(--brand-navy); font-variant-numeric: tabular-nums; }
+.table tbody tr:last-child th, .table tbody tr:last-child td { border-bottom: 0; }
+.table small { display: block; margin-top: 2px; font-size: 13px; color: var(--text-secondary); overflow-wrap: anywhere; }
+.name { font-weight: 600; color: var(--brand-navy); text-decoration: none; }
+.name:hover { text-decoration: underline; }
+.table td[data-missing="true"] { color: #B42318; font-weight: 600; }
+.table em { display: inline-block; padding: 4px 10px; border-radius: 999px; font-style: normal; font-size: 13px; font-weight: 600; white-space: nowrap; }
+.table em[data-tone="bad"] { background: #FEE4E2; color: #B42318; }
+.table em[data-tone="todo"] { background: #FBF1DC; color: #8A5A0B; }
+.table em[data-tone="wait"] { background: #E6ECF8; color: #1B2A4E; }
+.table em[data-tone="good"] { background: #DDF3E4; color: #17603A; }

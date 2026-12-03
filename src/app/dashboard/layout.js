@@ -18,6 +18,8 @@ import { unreadMessageCount } from '@/app/actions/messages';
 import { ensureAgentPageTask } from '@/app/actions/agentPage';
 import s from './layout.module.css';
 import CardRequiredGate from '@/components/CardRequiredGate';
+import AgreementResignGate from '@/components/AgreementResignGate';
+import { agreementsToResign } from '@/lib/agreements';
 import UiEnhancer from '@/components/UiEnhancer';
 import { isSubscriptionExempt } from '@/lib/constants';
 
@@ -254,6 +256,13 @@ function DashboardLayoutInner({ children }) {
     return <CardRequiredGate userProfile={userProfile} onSaved={refreshProfile} />;
   }
 
+  // Agreements to sign again: anyone who signed the ICA or AOA while the PDFs still said
+  // 21 October 2026 sees only the re-sign screen until they have signed (or they log out).
+  const agreementsPending = agreementsToResign(userProfile);
+  if (agreementsPending.length > 0) {
+    return <AgreementResignGate userProfile={userProfile} pending={agreementsPending} onSaved={refreshProfile} />;
+  }
+
   return (
     <div className={s.shell}>
       {/* ── Skip to main content ── */}
@@ -334,12 +343,13 @@ function DashboardLayoutInner({ children }) {
               label="Resources"
               icon={ICONS.briefcase}
               pathname={pathname}
-              activePaths={['/dashboard/business/documents', '/dashboard/business/carrier-updates', '/dashboard/business/carrier-resources', '/dashboard/business/client-education', '/dashboard/business/marketing-data']}
+              activePaths={['/dashboard/business/documents', '/dashboard/business/carrier-updates', '/dashboard/business/carrier-resources', '/dashboard/business/client-education', '/dashboard/business/presentations', '/dashboard/business/marketing-data']}
             >
               {subLink('/dashboard/business/documents', 'Documents')}
               {subLink('/dashboard/business/carrier-updates', 'Carrier Updates')}
               {subLink('/dashboard/business/carrier-resources', 'Carrier Resources')}
               {subLink('/dashboard/business/client-education', 'Client Education')}
+              {subLink('/dashboard/business/presentations', 'Presentations')}
               {subLink('/dashboard/business/marketing-data', 'Marketing Data')}
               <a href="https://drive.google.com/drive/folders/1j3lVm330BJBRCIPi7fi1PUVZACSjrhx5" target="_blank" rel="noopener noreferrer" className={s.navSubItem}>
                 NXT Templates {ICONS.external}
@@ -398,6 +408,7 @@ function DashboardLayoutInner({ children }) {
                   {subLink('/dashboard/admin/announcements', 'Announcements')}
                   {subLink('/dashboard/admin/agent-pages', 'Agent Public Pages')}
                   {subLink('/dashboard/admin/chargebacks', 'Chargebacks')}
+                  {subLink('/dashboard/admin/agreements', 'Agreements')}
                 </>
               )}
 
