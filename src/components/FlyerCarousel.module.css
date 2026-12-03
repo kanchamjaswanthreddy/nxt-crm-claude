@@ -72,3 +72,17 @@
 .continue:focus-visible { outline: 3px solid #E3A94A; outline-offset: 3px; }
 @media (max-width: 720px) { .continue { display: none; } }
 @media (prefers-reduced-motion: reduce) { .continue { transition: none; } .continue:hover { transform: none; } }
+
+/* Twelve reasons: six tiles to a slide */
+.body[data-kind="reasons"] { max-width: 100%; }
+.body[data-kind="reasons"] .title { font-size: clamp(28px, 3vw, 44px); }
+.body[data-kind="reasons"] .text { margin-top: 10px; font-size: 18px; }
+.reasons { list-style: none; margin: 18px 0 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; max-width: 1080px; }
+.reasons li { display: grid; grid-template-columns: auto 1fr; gap: 12px; align-items: start; padding: 14px 16px; border: 1px solid rgba(255, 255, 255, 0.16); border-radius: 18px; background: rgba(12, 16, 34, 0.62); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); animation: fcRise 0.7s var(--ease-out-expo) both; transition: transform 0.3s var(--ease-out-expo), border-color 0.25s ease, background-color 0.25s ease; }
+.reasons li:hover { transform: translateY(-3px); border-color: #E3A94A; background: rgba(227, 169, 74, 0.16); }
+.reasons b { font-size: 26px; font-weight: 600; line-height: 1; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; color: #E3A94A; }
+.reasons strong { display: block; font-size: 16.5px; font-weight: 600; line-height: 1.22; color: #fff; text-wrap: balance; }
+.reasons small { display: block; margin-top: 3px; font-size: 14.5px; line-height: 1.3; color: rgba(255, 255, 255, 0.78); }
+@media (max-width: 900px) { .reasons { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 480px) { .reasons { grid-template-columns: minmax(0, 1fr); gap: 8px; } .reasons li { padding: 10px 14px; } .reasons b { font-size: 20px; } }
+@media (prefers-reduced-motion: reduce) { .reasons li { animation: none; transition: none; } .reasons li:hover { transform: none; } }

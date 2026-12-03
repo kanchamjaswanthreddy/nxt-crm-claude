@@ -17,9 +17,28 @@ const VALUES = [
   { letter: 'T', name: 'Trust', line: 'We build confidence through consistency.', points: ['We act with integrity in every decision.', 'We deliver on our commitments.', 'We protect what matters most.'], photo: 'trust', cta: { label: 'See my clients', href: '/dashboard/clients' } },
 ];
 
+// Twelve reasons to build with NXT, from the Business Opportunity Meeting deck. Shown six to a slide.
+const REASONS = [
+  { title: 'Own your book of business', line: 'Your clients stay yours' },
+  { title: 'Ownership opportunities', line: 'For leaders who qualify' },
+  { title: 'Contracts up to 120% with bonus up to 130%', line: 'Start at 75% and climb' },
+  { title: '8 generations of overrides up to 30%', line: 'Earn on your team’s sales' },
+  { title: 'Renewal income that keeps coming', line: 'Trail income from month 13' },
+  { title: '4+ income streams per client', line: 'Life, health, wealth, Medicare, legacy' },
+  { title: 'Legacy and transfer rights', line: 'An agency you can pass on' },
+  { title: '100% virtual, no desk fees', line: 'Work from anywhere' },
+  { title: 'Profit sharing opportunities', line: 'For leaders who qualify' },
+  { title: '70+ top-rated carriers', line: 'One platform for every client' },
+  { title: 'NXT University training 24/7', line: 'On demand, day or night' },
+  { title: 'Ground-floor opportunities', line: 'Building state by state' },
+];
+const REASON_CTA = { label: 'Open Recruitment', href: '/dashboard/recruitment' };
+
 const BASE_SLIDES = [
   { kind: 'lead', key: 'vision', label: 'Our vision', title: 'Built on integrity and purpose', text: 'To be a financial services company built on integrity and purpose — where advisors own their future and every family is protected.', photo: 'our-vision' },
   { kind: 'lead', key: 'mission', label: 'Our mission', title: 'Careers worth having, agencies worth owning, legacies worth leaving', text: 'While giving every family access to financial protection they can trust.', photo: 'our-mission' },
+  { kind: 'reasons', key: 'reasons1', label: 'Why NXT, reasons 1 to 6', title: 'Twelve reasons to build with NXT', text: 'The case for NXT, ready for your next conversation with a recruit.', from: 0, photo: 'ownership', cta: REASON_CTA },
+  { kind: 'reasons', key: 'reasons2', label: 'Why NXT, reasons 7 to 12', title: 'Twelve reasons to build with NXT', text: 'Six more. Ask your recruit which one matters most to them.', from: 6, photo: 'partnership', cta: REASON_CTA },
   { kind: 'protect', key: 'protect', label: 'What we stand for', title: 'Our values spell PROTECT', text: 'Seven commitments behind every career we build and every family we serve. Pick a letter.' },
   ...VALUES.map((v, i) => ({ kind: 'value', key: `v${i}`, valueIndex: i, label: `Value ${i + 1} of 7`, title: v.name, text: v.line, points: v.points, photo: v.photo, cta: v.cta })),
 ];
@@ -68,7 +87,9 @@ export default function FlyerCarousel() {
     ...news.map(a => ({ kind: 'news', key: `n${a.id}`, label: a.label || 'Announcement', title: a.title, text: a.text, photo: a.photo || null, cta: a.ctaLabel && a.ctaHref ? { label: a.ctaLabel, href: a.ctaHref } : null })),
     ...BASE_SLIDES,
   ], [news]);
-  const FIRST_VALUE = news.length + 3;
+  // Where the PROTECT slide and the first value sit, whatever comes before them.
+  const PROTECT_AT = SLIDES.findIndex(x => x.kind === 'protect');
+  const FIRST_VALUE = SLIDES.findIndex(x => x.kind === 'value');
   const total = SLIDES.length;
 
   useEffect(() => { try { if (localStorage.getItem('nxt_flyers_min') === '1') setHidden(true); } catch { /* storage unavailable */ } }, []);
@@ -131,6 +152,17 @@ export default function FlyerCarousel() {
           </ul>
         )}
 
+        {slide.kind === 'reasons' && (
+          <ol className={s.reasons} start={slide.from + 1}>
+            {REASONS.slice(slide.from, slide.from + 6).map((r, k) => (
+              <li key={r.title} style={{ animationDelay: `${180 + k * 70}ms` }}>
+                <b aria-hidden="true">{String(slide.from + k + 1).padStart(2, '0')}</b>
+                <span><strong>{r.title}</strong><small>{r.line}</small></span>
+              </li>
+            ))}
+          </ol>
+        )}
+
         {slide.kind === 'protect' && (
           <div className={s.letters}>
             {VALUES.map((v, k) => (
@@ -145,7 +177,7 @@ export default function FlyerCarousel() {
           {slide.cta && (slide.cta.href.startsWith('/')
             ? <Link href={slide.cta.href} className={s.cta}>{slide.cta.label}</Link>
             : <a href={slide.cta.href} className={s.cta} target="_blank" rel="noopener noreferrer">{slide.cta.label}</a>)}
-          {slide.kind === 'lead' && <button type="button" className={s.cta} onClick={() => go(news.length + 2)}>See our values</button>}
+          {slide.kind === 'lead' && <button type="button" className={s.cta} onClick={() => go(PROTECT_AT)}>See our values</button>}
         </div>
       </div>
 
