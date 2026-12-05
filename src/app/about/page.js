@@ -1,5 +1,6 @@
 import React from 'react';
 import Image from 'next/image';
+import { levelNumber } from '@/lib/agreementLevels';
 
 export const metadata = {
   title: 'NXT CRM — Agent Management Platform | NXT Financial Group',
@@ -223,7 +224,7 @@ export default function AboutPage() {
             }}>
               <div>
                 <span style={{ fontSize: '17px', fontWeight: 600, color: '#0C1022' }}>
-                  Level {row.level}
+                  Level {levelNumber(row.level)}
                 </span>
                 <span style={{ fontSize: '16px', color: '#5F5C56', marginLeft: '8px' }}>
                   {row.title}

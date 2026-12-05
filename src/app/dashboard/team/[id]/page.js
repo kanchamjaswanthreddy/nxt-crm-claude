@@ -23,6 +23,7 @@ import { getOverridesForAgent, setOverridesBulk } from '@/app/actions/overrides'
 import { AGENT_LEVELS } from '@/lib/constants';
 import CommissionSplitBar from '@/components/CommissionSplitBar';
 import Avatar from '@/components/Avatar';
+import { assignedLevelText } from '@/lib/agreementLevels';
 
 function StatusBadge({ status, size = 'default' }) {
   const config = {
@@ -1142,7 +1143,7 @@ export default function AgentDetailPage() {
                       {agent.agreement.aoa?.signed_at && ` · ${new Date(agent.agreement.aoa.signed_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}`}
                     </div>
                     {agent.agreement.aoa?.assignedLevel && (
-                      <div style={{ fontSize: '14px', color: 'var(--text-secondary)', marginTop: '2px' }}>Assigned Level: Level {agent.agreement.aoa.assignedLevel}</div>
+                      <div style={{ fontSize: '14px', color: 'var(--text-secondary)', marginTop: '2px' }}>Assigned Level: {assignedLevelText(agent.agreement.aoa.assignedLevel)}</div>
                     )}
                   </div>
                   <a className="nxt-btn nxt-btn-sm" href={`/api/documents/filled?agentId=${id}&doc=aoa`} target="_blank" rel="noopener noreferrer">View PDF</a>

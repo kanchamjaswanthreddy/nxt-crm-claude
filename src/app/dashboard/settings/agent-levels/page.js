@@ -9,6 +9,7 @@ import Card from '@/components/ui/Card';
 import Button from '@/components/ui/Button';
 import { AGENT_LEVELS } from '@/lib/constants';
 import { useToast } from '@/components/ui/Toast';
+import { levelNumber } from '@/lib/agreementLevels';
 
 const dn = (a) => [a?.first_name, a?.middle_name, a?.last_name].filter(Boolean).join(' ') || a?.full_name || a?.name || a?.email || '';
 
@@ -173,7 +174,7 @@ export default function AgentLevelsSettings() {
                     />
                     <div>
                       <span style={{ fontSize: 'var(--text-secondary)', fontWeight: selectedLevel === lvl.level ? '600' : '400', color: 'var(--text-primary)' }}>
-                        Level {lvl.level} — {lvl.title}
+                        Level {levelNumber(lvl.level)} — {lvl.title}
                       </span>
                     </div>
                   </div>

@@ -10,6 +10,7 @@ import Button from '@/components/ui/Button';
 import Input from '@/components/ui/Input';
 import { AGENT_LEVELS } from '@/lib/constants';
 import { useToast } from '@/components/ui/Toast';
+import { levelNumber } from '@/lib/agreementLevels';
 
 export default function CommissionsSettings() {
   const router = useRouter();
@@ -445,7 +446,7 @@ export default function CommissionsSettings() {
                   <option value="">Select Level</option>
                   {AGENT_LEVELS.map(lvl => (
                     <option key={lvl.level} value={lvl.title}>
-                      Level {lvl.level} — {lvl.title}
+                      Level {levelNumber(lvl.level)} — {lvl.title}
                     </option>
                   ))}
                 </select>

@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useRef, useEffect } from 'react';
+import { assignedLevelText } from '@/lib/agreementLevels';
 import styles from './DocumentSigning.module.css';
 
 const DOCUMENTS = [
@@ -283,7 +284,7 @@ export default function DocumentSigning({
               <div className={styles.signatureInputField}>
                 <label className={styles.signatureInputLabel}>Assigned Level as of the Effective Date</label>
                 <div className={styles.autoFilledField}>
-                  Level {assignedLevel}
+                  {assignedLevelText(assignedLevel)}
                 </div>
               </div>
             )}

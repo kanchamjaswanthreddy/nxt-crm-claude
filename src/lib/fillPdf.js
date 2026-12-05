@@ -2,6 +2,7 @@ import { PDFDocument, StandardFonts, rgb } from 'pdf-lib';
 import { readFile } from 'fs/promises';
 import { join } from 'path';
 import { AGREEMENT_TIME_ZONE, PRINTED_EFFECTIVE_DATE } from './agreements.js';
+import { assignedLevelText } from './agreementLevels.js';
 
 const NAVY = rgb(0.06, 0.16, 0.32); // brand-navy
 const GRAY = rgb(0.1, 0.1, 0.1);
@@ -38,7 +39,7 @@ const FIELD_MAP = {
     agent: {
       signatureLine: { x: 82, y: 150 },
       printName: { x: 135, y: 115 },
-      assignedLevel: { x: 250, y: 97.5 },
+      assignedLevel: { x: 257, y: 97.5 },
       date: { x: 100, y: 80 },
     },
   },
@@ -213,9 +214,11 @@ export async function fillSignedPdf(docType, sigData, signedDate, effectiveDate)
       });
     }
 
-    // Assigned level (AOA only)
-    if (assignedLevel && sigData.assignedLevel) {
-      page.drawText(`Level ${sigData.assignedLevel}`, {
+    // Assigned level (AOA only). Printed in the agreement's own numbering, which is not the
+    // back office's: see src/lib/agreementLevels.js.
+    const levelText = assignedLevelText(sigData.assignedLevel);
+    if (assignedLevel && levelText) {
+      page.drawText(levelText, {
         x: assignedLevel.x,
         y: assignedLevel.y,
         size: textSize,
@@ -236,11 +239,12 @@ export async function fillSignedPdf(docType, sigData, signedDate, effectiveDate)
     }
   }
 
-  // --- Entity / Individual Producer acknowledgment (ICA only) ---
-  // Always fill the Individual Producer Signature section with the agent's
-  // signature. If an entityName is provided, use it for Print Name; otherwise
-  // fall back to the agent's printName.
-  if (fields.entity && sigData.signatureName) {
+  // --- Entity Contractor Acknowledgment (ICA only) ---
+  // The ICA says this section is to be completed "only if the Contractor is a business entity",
+  // so it is filled only when the agent contracted through one. An agent who signed as an
+  // individual leaves it blank, as the document intends.
+  const entityName = typeof sigData.entityName === 'string' ? sigData.entityName.trim() : '';
+  if (fields.entity && entityName && sigData.signatureName) {
     const { signatureLine, printName, date } = fields.entity;
 
     page.drawText(sigData.signatureName, {
@@ -252,7 +256,7 @@ export async function fillSignedPdf(docType, sigData, signedDate, effectiveDate)
     });
 
     if (printName) {
-      const entityPrintName = sigData.entityName || sigData.printName;
+      const entityPrintName = entityName;
       if (entityPrintName) {
         page.drawText(entityPrintName, {
           x: printName.x,

@@ -27,6 +27,7 @@ import RosterTable from '@/components/team/RosterTable';
 import { useToast } from '@/components/ui/Toast';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import hc from './hierarchy.module.css';
+import { levelNumber } from '@/lib/agreementLevels';
 
 const NO_HIDDEN_IDS = new Set();
 
@@ -114,9 +115,9 @@ function NodeCardContent({ node, isSelected, isFindMe, isDropTarget, isDragging 
       </div>
 
       {!node.is_owner && (
-        <div className={hc.rail} aria-label={`Level ${lvl.level} of ${AGENT_LEVELS.length}`}>
+        <div className={hc.rail} aria-label={lvl.title}>
           {AGENT_LEVELS.map(l => <i key={l.level} data-on={l.level <= lvl.level || undefined} />)}
-          <b>Level {lvl.level}</b>
+          <b>Level {levelNumber(lvl.level)}</b>
         </div>
       )}
 

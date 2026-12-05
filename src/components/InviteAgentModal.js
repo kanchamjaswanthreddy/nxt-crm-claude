@@ -7,6 +7,7 @@ import { fetchAgentDirectory } from '@/app/actions/directory';
 import Button from '@/components/ui/Button';
 import Card from '@/components/ui/Card';
 import Input from '@/components/ui/Input';
+import { levelNumber } from '@/lib/agreementLevels';
 import { AGENT_LEVELS } from '@/lib/constants';
 import CommissionSplitBar from '@/components/CommissionSplitBar';
 
@@ -319,7 +320,7 @@ ${inviterName}`
                   >
                     {AGENT_LEVELS.map(lvl => (
                       <option key={lvl.level} value={lvl.level}>
-                        Level {lvl.level} — {lvl.title} (${lvl.price}/mo)
+                        Level {levelNumber(lvl.level)} — {lvl.title} (${lvl.price}/mo)
                       </option>
                     ))}
                   </select>

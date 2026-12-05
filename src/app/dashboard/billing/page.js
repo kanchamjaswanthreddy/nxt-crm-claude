@@ -11,6 +11,7 @@ import PageHeader from '@/components/ui/PageHeader';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 import EmptyState from '@/components/ui/EmptyState';
 import { getBillingHistory, getAgencyBillingSummary, sendPaymentReminders, adminCreateSubscription } from '@/app/actions/billing';
+import { levelNumber } from '@/lib/agreementLevels';
 
 export default function BillingPage() {
   const { userProfile, refreshProfile } = useUser();
@@ -228,7 +229,7 @@ export default function BillingPage() {
                     {item.date.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })}
                   </p>
                   <p style={{ margin: '2px 0 0 0', fontSize: '14px', color: 'var(--text-secondary)' }}>
-                    {currentLevel?.title} — Level {currentLevel?.level}
+                    {currentLevel?.title} — Level {levelNumber(currentLevel?.level)}
                   </p>
                 </div>
                 <div style={{ textAlign: 'right' }}>

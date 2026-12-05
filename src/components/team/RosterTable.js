@@ -11,6 +11,7 @@ import { deleteAgent, updateAgentContractLevel } from '@/app/actions/agents';
 import { createAgentRequest } from '@/app/actions/agentRequests';
 import styles from './RosterTable.module.css';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
+import { levelNumber } from '@/lib/agreementLevels';
 
 const dn = (a) => [a?.first_name, a?.middle_name, a?.last_name].filter(Boolean).join(' ') || a?.full_name || a?.name || a?.email || '';
 
@@ -476,7 +477,7 @@ export default function RosterTable({
     { value: 'agent', label: 'Agent' },
     { value: 'it_engineer', label: 'IT Engineer' },
   ];
-  const levelOptions = AGENT_LEVELS.map(l => ({ value: l.level, label: `L${l.level} ${l.title}` }));
+  const levelOptions = AGENT_LEVELS.map(l => ({ value: l.level, label: `L${levelNumber(l.level)} ${l.title}` }));
   const statusOptions = Object.entries(STATUS_LABELS).map(([k, v]) => ({ value: k, label: v.label }));
 
   const hasActiveFilters = roleFilter.length > 0 || levelFilter.length > 0 || statusFilter.length > 0 || missingW9Only;
