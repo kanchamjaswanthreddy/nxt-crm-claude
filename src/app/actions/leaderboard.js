@@ -54,7 +54,12 @@ export async function fetchRecruitmentLeaderboard() {
       return { ...agentMap[recruiterId], recruitCount: scoreOf(thisMonth), peopleCount: thisMonth.length, recruits: thisMonth.sort(newestFirst).map(tidy) };
     }).filter(r => r.recruitCount > 0).sort((a, b) => b.recruitCount - a.recruitCount || a.name.localeCompare(b.name));
 
-    return { success: true, leaderboard, monthlyLeaderboard, totalAgents: agentsSnap.size };
+    // Who recruited whom is the agency's business, not everyone's: an agent gets the names of
+    // their own recruits only. The scores stay visible, because the board is a ranking.
+    const canSeeAll = caller.isOwner || caller.role === 'admin' || caller.role === 'it_engineer';
+    const mine = (rows) => (canSeeAll ? rows : rows.map(r => (r.id === caller.uid ? r : { ...r, recruits: [] })));
+
+    return { success: true, canSeeAll, leaderboard: mine(leaderboard), monthlyLeaderboard: mine(monthlyLeaderboard), totalAgents: agentsSnap.size };
   } catch (error) {
     return { success: false, error: error.message };
   }

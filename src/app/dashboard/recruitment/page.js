@@ -136,6 +136,8 @@ export default function RecruitmentPage() {
   const board = data?.leaderboard || [];
   const monthly = data?.monthlyLeaderboard || [];
   const me = board.find(r => r.id === uid);
+  // Only the owner, admins and IT see who recruited whom; everyone else sees their own people only.
+  const canSeeAll = !!data?.canSeeAll;
   const myCount = me?.recruitCount || 0;
   const myActive = me?.activeRecruits || 0;
   const myMonth = monthly.find(r => r.id === uid)?.recruitCount || 0;
@@ -318,13 +320,14 @@ export default function RecruitmentPage() {
           <ol className={s.board}>
             {list.map((r, i) => (
               <li key={r.id} className={`${r.id === uid ? s.rowMe : ''} ${i < 3 ? s.rowTop : ''}`}>
-                <button type="button" className={s.row} aria-expanded={expandedId === r.id} onClick={() => setExpandedId(expandedId === r.id ? null : r.id)}>
+                <button type="button" className={s.row} aria-expanded={r.recruits.length > 0 ? expandedId === r.id : undefined} aria-disabled={r.recruits.length === 0 || undefined}
+                  onClick={() => { if (r.recruits.length > 0) setExpandedId(expandedId === r.id ? null : r.id); }}>
                   <span className={s.rank}>{i + 1}</span>
                   <Avatar name={r.name} photoUrl={r.photoUrl} size={40} />
                   <span className={s.rowName}><strong>{r.name}{r.id === uid && <em> You</em>}</strong><span className={s.bar}><i style={{ width: `${Math.max(6, (r.recruitCount / top) * 100)}%` }} /></span></span>
                   <span className={s.rowCount}><strong>{num(r.recruitCount)}</strong><span>{Number.isInteger(r.recruitCount) ? (r.recruitCount === 1 ? 'recruit' : 'recruits') : 'score'}</span></span>
                 </button>
-                {expandedId === r.id && (
+                {expandedId === r.id && r.recruits.length > 0 && (
                   <ul className={s.rowMore}>
                     {r.recruits.map(x => <li key={x.id}><span>{x.name}{x.share < 1 && <em className={s.muted}> · {pctOf(x.share)} share</em>}</span><span className={`${s.pill} ${s[statusOf(x.status).tone]}`}>{statusOf(x.status).label}</span><span className={s.muted}>{ago(x.joinedAt)}</span></li>)}
                   </ul>
@@ -338,12 +341,12 @@ export default function RecruitmentPage() {
       <div className={s.two}>
         {/* Recently joined */}
         <section className={s.card} aria-labelledby="joins-h">
-          <div className={s.cardHead}><div><h2 id="joins-h">Recently joined</h2><p>New people across the agency.</p></div></div>
+          <div className={s.cardHead}><div><h2 id="joins-h">Recently joined</h2><p>{canSeeAll ? 'New people across the agency.' : 'New people on your team.'}</p></div></div>
           {joins.length ? (
             <ul className={s.joins}>
               {joins.map(j => <li key={j.id}><Avatar name={j.name} size={32} /><span><strong>{j.name}</strong> joined {j.byId === uid ? 'your' : `${j.by.split(' ')[0]}’s`} team</span><span className={s.muted}>{ago(j.joinedAt)}</span></li>)}
             </ul>
-          ) : <div className={s.emptyBox}><span>New joiners will show here.</span></div>}
+          ) : <div className={s.emptyBox}><span>{canSeeAll ? 'New joiners will show here.' : 'People who join your team will show here.'}</span></div>}
         </section>
 
         {/* What to say */}
