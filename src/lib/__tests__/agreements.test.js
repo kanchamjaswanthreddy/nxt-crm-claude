@@ -29,9 +29,13 @@ describe('agreementsToResign', () => {
   it('asks for nothing from agents who signed from the cutoff', () => {
     expect(agreementsToResign({ agreement: { ica: { signed_at: NEW }, aoa: { signed_at: NEW } } })).toEqual([]);
   });
-  it('asks for nothing once an agreement has been signed again', () => {
+  it('asks for nothing once an agreement has been signed again on the current PDFs', () => {
     const agent = { agreement: { ica: { signed_at: NEW, effective_date: OLD }, aoa: { signed_at: OLD } } };
     expect(agreementsToResign(agent).map(p => p.doc)).toEqual(['aoa']);
+  });
+  it('asks again when the earlier re-signing was before the current PDFs, keeping the first signing day', () => {
+    const agent = { agreement: { ica: { signed_at: '2026-12-03T06:00:00.000Z', effective_date: OLD } } };
+    expect(agreementsToResign(agent)).toEqual([{ doc: 'ica', firstSignedAt: OLD }]);
   });
   it('skips owners, unsigned agents and missing profiles', () => {
     expect(agreementsToResign({ is_owner: true, agreement: { ica: { signed_at: OLD } } })).toEqual([]);

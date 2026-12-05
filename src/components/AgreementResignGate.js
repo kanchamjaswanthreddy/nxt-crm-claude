@@ -8,8 +8,8 @@ import { resignAgreements } from '@/app/actions/agreements';
 import { AGREEMENT_TITLES, formatAgreementDate } from '@/lib/agreements';
 import s from './AgreementResignGate.module.css';
 
-// Shown instead of the CRM to an agent who signed the ICA or AOA while the PDFs still said
-// "21 October 2026". Each agreement now carries the day they first signed as its Effective
+// Shown instead of the CRM to an agent who signed the ICA or AOA before the current PDFs
+// went live. Each agreement now carries the day they first signed as its Effective
 // Date, and they sign again to confirm it. One agreement per step; saving the last one
 // stores them all and lets the agent straight in.
 export default function AgreementResignGate({ userProfile, pending, onSaved }) {
@@ -59,7 +59,7 @@ export default function AgreementResignGate({ userProfile, pending, onSaved }) {
           {pending.length > 1 && <p className={s.step}>Agreement {step + 1} of {pending.length}</p>}
           <h1 id="resign-title" className={s.title}>Please sign your {title} again<span>.</span></h1>
           <p className={s.text}>
-            The agreement you signed showed 21 October 2026 as its Effective Date. It now shows the day you signed it,
+            We have updated this agreement so its Effective Date is the day you first signed it,
             {' '}<strong>{effective}</strong>. Nothing else in the agreement has changed. Read it, then sign below to confirm.
           </p>
 

@@ -9,8 +9,8 @@ import { agreementsToResign, AGREEMENT_TITLES } from '@/lib/agreements';
 const MAX_NAME = 100;
 
 /**
- * An agent signs the ICA and/or AOA again so the agreement carries the day they first
- * signed as its Effective Date (the PDFs they first signed said 21 October 2026).
+ * An agent signs the ICA and/or AOA again on the current PDFs, so the agreement carries the
+ * day they first signed as its Effective Date.
  *
  * signatures: { ica?: { signatureName, printName, consent }, aoa?: { ... } }
  * Every agreement the agent still has to re-sign must be included.
@@ -44,11 +44,20 @@ export async function resignAgreements(signatures) {
 
       const old = agent.agreement[doc];
       update[`agreement.${doc}.effective_date`] = firstSignedAt;
-      update[`agreement.${doc}.previous_signature`] = {
-        signatureName: old.signatureName || '',
-        printName: old.printName || '',
-        signed_at: old.signed_at,
-      };
+      // Keep the very first signature; a later re-signing only replaces the current one.
+      if (!old.previous_signature) {
+        update[`agreement.${doc}.previous_signature`] = {
+          signatureName: old.signatureName || '',
+          printName: old.printName || '',
+          signed_at: old.signed_at,
+        };
+      } else {
+        update[`agreement.${doc}.replaced_signature`] = {
+          signatureName: old.signatureName || '',
+          printName: old.printName || '',
+          signed_at: old.signed_at,
+        };
+      }
       update[`agreement.${doc}.signatureName`] = signatureName;
       update[`agreement.${doc}.printName`] = printName;
       update[`agreement.${doc}.signed_at`] = now;

@@ -3,6 +3,12 @@
 
 /** Agreements signed from this moment carry the signing day as their Effective Date. */
 export const EFFECTIVE_DATE_START = new Date('2026-12-03T00:00:00-05:00');
+/**
+ * When the current ICA and AOA PDFs (blank Effective Date, filled with the signing day) went
+ * live. Every ICA or AOA signed before this moment must be signed again on the current PDFs,
+ * including ones already signed again earlier that day.
+ */
+export const RESIGN_BEFORE = new Date('2026-12-03T13:00:00Z');
 /** The date printed in the original PDFs. */
 export const PRINTED_EFFECTIVE_DATE = new Date('2026-10-21T12:00:00-04:00');
 /** Every date on an agreement is given in this time zone. */
@@ -41,9 +47,10 @@ export function effectiveDateFor(sig) {
 }
 
 /**
- * Which agreements an agent must sign again: those signed before EFFECTIVE_DATE_START,
- * when the PDFs still said 21 October 2026, and not re-signed since.
- * Returns [{ doc, firstSignedAt }] (empty when nothing is needed).
+ * Which agreements an agent must sign again: every ICA or AOA last signed before RESIGN_BEFORE,
+ * whether or not it was signed again before then. Owners are never asked.
+ * Returns [{ doc, firstSignedAt }] (empty when nothing is needed). firstSignedAt is the day the
+ * agent first signed, which stays the agreement's Effective Date.
  */
 export function agreementsToResign(agent) {
   if (!agent || agent.is_owner) return [];
@@ -51,8 +58,8 @@ export function agreementsToResign(agent) {
   for (const doc of DATED_AGREEMENTS) {
     const sig = agent.agreement?.[doc];
     const signed = validDate(sig?.signed_at);
-    if (signed && signed < EFFECTIVE_DATE_START && !validDate(sig.effective_date)) {
-      out.push({ doc, firstSignedAt: signed.toISOString() });
+    if (signed && signed < RESIGN_BEFORE) {
+      out.push({ doc, firstSignedAt: (validDate(sig.effective_date) || signed).toISOString() });
     }
   }
   return out;

@@ -256,8 +256,8 @@ function DashboardLayoutInner({ children }) {
     return <CardRequiredGate userProfile={userProfile} onSaved={refreshProfile} />;
   }
 
-  // Agreements to sign again: anyone who signed the ICA or AOA while the PDFs still said
-  // 21 October 2026 sees only the re-sign screen until they have signed (or they log out).
+  // Agreements to sign again: anyone who signed the ICA or AOA before the current PDFs went
+  // live sees only the re-sign screen until they have signed (or they log out).
   const agreementsPending = agreementsToResign(userProfile);
   if (agreementsPending.length > 0) {
     return <AgreementResignGate userProfile={userProfile} pending={agreementsPending} onSaved={refreshProfile} />;

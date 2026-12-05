@@ -52,8 +52,8 @@ const FIELD_MAP = {
   },
 };
 
-// Path segments from the project root. The ICA and AOA use the copies without the printed
-// Effective Date (see below); the Business Standards has no date and is used as published.
+// Path segments from the project root. The ICA and AOA use the copies without the blank
+// Effective Date line (see below); the Business Standards has no date and is used as published.
 const PDF_FILES = {
   ica: ['agreement-templates', 'ica.pdf'],
   aoa: ['agreement-templates', 'aoa.pdf'],
@@ -63,28 +63,24 @@ const PDF_FILES = {
 /**
  * Effective Date of the ICA and AOA.
  *
- * The original PDFs have "21 OCTOBER, 2026" printed in their opening sentence. The copies in
- * /agreement-templates have that date (and the rest of its second line) removed from page 1,
- * and applyEffectiveDate() sets it again here. Which date an agreement gets is decided by
- * effectiveDateFor() in src/lib/agreements.js.
+ * The published PDFs leave the date blank in their opening sentence ("______________, 20____").
+ * The copies in /agreement-templates have that whole second line removed from page 1, and
+ * applyEffectiveDate() sets it again here with the date filled in. Which date an agreement
+ * gets is decided by effectiveDateFor() in src/lib/agreements.js.
  */
-// Page 1, 11pt Times. dayX is where the day number sits at the end of line 1 ("... as of 21").
-const EFFECTIVE_DATE_MAP = {
-  ica: { dayX: 475.2 },
-  aoa: { dayX: 499.1 },
-};
+// Page 1, 11pt Times, set flush left like the rest of the paragraph.
+const EFFECTIVE_DATE_DOCS = ['ica', 'aoa'];
 const ED_SIZE = 11;
-const ED_LEFT = 72.025;
-const ED_RIGHT = 536.4;    // right edge of the paragraph's widest line
-const ED_LINE1_Y = 656.95; // baseline of line 1
-const ED_LINE2_Y = 644.45; // baseline of line 2
+const ED_LEFT = 72;
+const ED_RIGHT = 539.6;    // right edge of the paragraph's widest line
+const ED_LINE2_Y = 644.33; // baseline of line 2
 const BLACK = rgb(0, 0, 0);
 
 /** Day, month name and year of a date in the agreements' time zone. */
 export function effectiveDateParts(date, timeZone = AGREEMENT_TIME_ZONE) {
   const parts = new Intl.DateTimeFormat('en-US', { timeZone, day: 'numeric', month: 'long', year: 'numeric' }).formatToParts(date);
   const get = (type) => parts.find(p => p.type === type)?.value || '';
-  return { day: get('day'), month: get('month').toUpperCase(), year: get('year') };
+  return { day: get('day'), month: get('month'), year: get('year') };
 }
 
 // Width as the text is actually drawn. widthOfTextAtSize() on a whole string subtracts
@@ -97,33 +93,30 @@ function drawnWidth(text, font, size) {
 
 /**
  * Write the Effective Date into the opening sentence on page 1 of the ICA or AOA template:
- * the day number at the end of line 1, then line 2 in full, in the document's face and size.
- * Does nothing for documents without an Effective Date.
+ * line 2 in full ("December 3, 2026 (the "Effective Date"), by and between ..."), in the
+ * document's face and size. Does nothing for documents without an Effective Date.
  */
 export async function applyEffectiveDate(pdfDoc, docType, date) {
-  const map = EFFECTIVE_DATE_MAP[docType];
-  if (!map || !date) return;
+  if (!EFFECTIVE_DATE_DOCS.includes(docType) || !date) return;
   const page = pdfDoc.getPage(0);
   const regular = await pdfDoc.embedFont(StandardFonts.TimesRoman);
   const bold = await pdfDoc.embedFont(StandardFonts.TimesRomanBold);
   const { day, month, year } = effectiveDateParts(date);
 
-  page.drawText(day, { x: map.dayX, y: ED_LINE1_Y, size: ED_SIZE, font: regular, color: BLACK });
-
-  // Line 2. Each word is a list of [text, font] runs.
+  // Each word is a list of [text, font] runs.
   const words = [
-    [[`${month},`, regular]], [[year, regular]], [['(the', regular]],
+    [[month, regular]], [[`${day},`, regular]], [[year, regular]], [['(the', regular]],
     [['"Effective', bold]], [['Date"', bold], ['),', regular]],
     [['by', regular]], [['and', regular]], [['between', regular]],
     [['NXT', bold]], [['WORLD', bold]], [['HOLDINGS', bold]], [['INC.', bold], [',', regular]],
-    [['a', regular]], [['Florida', regular]],
+    [['a', regular]],
   ];
   const widthOf = (word) => word.reduce((w, [text, font]) => w + drawnWidth(text, font, ED_SIZE), 0);
   const total = words.reduce((w, word) => w + widthOf(word), 0);
   const gaps = words.length - 1;
   let space = regular.widthOfTextAtSize(' ', ED_SIZE);
   const room = ED_RIGHT - ED_LEFT;
-  if (total + gaps * space > room) space = (room - total) / gaps; // a long month name tightens the word spacing slightly
+  if (total + gaps * space > room) space = (room - total) / gaps; // never runs past the margin
 
   let x = ED_LEFT;
   for (const word of words) {
